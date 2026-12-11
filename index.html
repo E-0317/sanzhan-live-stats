@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>三國誌戰略版｜同盟即時數據</title>
-<meta name="description" content="三國誌戰略版同盟即時數據統計：勢力值、武勳、貢獻、攻城、翻地、團別比較與排行榜。">
+<meta name="description" content="三國誌戰略版同盟即時數據統計：勢力值、功勳、貢獻、攻城、翻地、團別比較與排行榜。">
 <style>
 :root{--bg:#14100c;--card:#211a13;--card2:#2a2117;--line:#3d2f1f;--text:#f3e9d7;--muted:#b8a888;--gold:#d9a441;--red:#c0392b;--green:#3fa46a;--blue:#4a7fb5}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
@@ -78,7 +78,7 @@ canvas{width:100%;height:170px;display:block}
   <div class="row" style="justify-content:space-between"><b>各團比較</b>
     <div class="seg" id="groupMetric">
       <button data-m="power" class="on ghost small">勢力值</button>
-      <button data-m="merit" class="ghost small">武勳</button>
+      <button data-m="merit" class="ghost small">功勳</button>
       <button data-m="contribution" class="ghost small">貢獻</button>
     </div>
   </div>
@@ -95,7 +95,7 @@ canvas{width:100%;height:170px;display:block}
 <div class="card">
   <div class="seg" id="rankMetric">
     <button data-m="power" class="on ghost small">勢力值</button>
-    <button data-m="merit" class="ghost small">武勳</button>
+    <button data-m="merit" class="ghost small">功勳</button>
     <button data-m="contribution" class="ghost small">貢獻</button>
     <button data-m="siege" class="ghost small">攻城</button>
     <button data-m="flips" class="ghost small">翻地</button>
@@ -109,7 +109,7 @@ canvas{width:100%;height:170px;display:block}
     <div style="flex:2;min-width:140px"><input id="search" placeholder="搜尋玩家名稱"></div>
     <div style="flex:1;min-width:110px"><select id="groupFilter"><option value="">全部團別</option></select></div>
     <div style="flex:1;min-width:110px"><select id="sortBy">
-      <option value="power">按勢力值</option><option value="merit">按武勳</option>
+      <option value="power">按勢力值</option><option value="merit">按功勳</option>
       <option value="contribution">按貢獻</option><option value="siege">按攻城</option>
       <option value="flips">按翻地</option><option value="updatedAt">按最近更新</option>
     </select></div>
@@ -124,7 +124,7 @@ canvas{width:100%;height:170px;display:block}
     <div><label>玩家名稱 *</label><input id="f_name" placeholder="遊戲內名稱"></div>
     <div><label>所屬團</label><input id="f_group" placeholder="例如：一團" list="groupList"><datalist id="groupList"></datalist></div>
     <div><label>勢力值</label><input id="f_power" type="number" inputmode="numeric" min="0"></div>
-    <div><label>武勳</label><input id="f_merit" type="number" inputmode="numeric" min="0"></div>
+    <div><label>功勳</label><input id="f_merit" type="number" inputmode="numeric" min="0"></div>
     <div><label>同盟貢獻</label><input id="f_contribution" type="number" inputmode="numeric" min="0"></div>
     <div><label>攻城值</label><input id="f_siege" type="number" inputmode="numeric" min="0"></div>
     <div><label>翻地數</label><input id="f_flips" type="number" inputmode="numeric" min="0"></div>
@@ -141,8 +141,14 @@ canvas{width:100%;height:170px;display:block}
 <div class="card">
   <label>管理員密碼（匯入、刪除、設定時需要）</label>
   <input id="adminPw" type="password" placeholder="輸入管理員密碼">
-  <p class="hint">批量匯入：從試算表複製貼上，每行一位成員，欄位順序為「名稱、團、勢力值、武勳、貢獻、攻城值、翻地、主城等級」，可用 Tab 或逗號分隔；第一行是標題也可以。</p>
-  <textarea id="importText" placeholder="名稱	團	勢力值	武勳	貢獻	攻城值	翻地	主城等級&#10;曹操	一團	25000	180000	3200	45000	120	10"></textarea>
+  <p class="hint">批量匯入方法一（電腦檔案）：選擇 CSV、TSV、TXT 或 Excel（.xlsx／.xls）檔案，內容會自動填入下方，檢查後再按「匯入並合併」或「匯入並取代全部」。也可以把檔案直接拖放到下方文字框。</p>
+  <div class="row">
+    <button class="ghost" id="pickFile" style="flex:1">📁 從電腦選擇檔案匯入</button>
+    <input type="file" id="importFile" accept=".csv,.tsv,.txt,.xlsx,.xls" style="display:none">
+  </div>
+  <p class="hint" id="fileStatus"></p>
+  <p class="hint">方法二（貼上）：從試算表複製貼上，每行一位成員，欄位順序為「名稱、團、勢力值、功勳、貢獻、攻城值、翻地、主城等級」，可用 Tab 或逗號分隔；第一行是標題也可以，欄位順序不同亦可自動對應。</p>
+  <textarea id="importText" placeholder="名稱	團	勢力值	功勳	貢獻	攻城值	翻地	主城等級&#10;曹操	一團	25000	180000	3200	45000	120	10"></textarea>
   <div class="row" style="margin-top:10px">
     <button id="importMerge">匯入並合併</button>
     <button class="ghost" id="importReplace">匯入並取代全部</button>
@@ -164,6 +170,7 @@ canvas{width:100%;height:170px;display:block}
 <p class="hint" style="text-align:center">數據由成員錄入／管理員匯入，網站每 5 秒自動同步最新統計。</p>
 </div>
 <div class="toast" id="toast"></div>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const fmt=n=>Number(n||0).toLocaleString("zh-Hant");
@@ -205,12 +212,12 @@ function render(){
   $("kpis").innerHTML=
     kpi("成員人數",fmt(n),"今日已更新 "+today+" 人")+
     kpi("總勢力值",short(t.power),"平均 "+short(n?t.power/n:0))+
-    kpi("總武勳",short(t.merit),"平均 "+short(n?t.merit/n:0))+
+    kpi("總功勳",short(t.merit),"平均 "+short(n?t.merit/n:0))+
     kpi("總貢獻",short(t.contribution),"平均 "+short(n?t.contribution/n:0))+
     kpi("總攻城值",short(t.siege),"平均 "+short(n?t.siege/n:0))+
     kpi("總翻地",fmt(t.flips),"平均 "+fmt(n?Math.round(t.flips/n):0))+
     kpi("最高勢力",short(Math.max(0,...ms.map(m=>m.power||0))),esc((ms.slice().sort((a,b)=>b.power-a.power)[0]||{}).name||"—"))+
-    kpi("最高武勳",short(Math.max(0,...ms.map(m=>m.merit||0))),esc((ms.slice().sort((a,b)=>b.merit-a.merit)[0]||{}).name||"—"));
+    kpi("最高功勳",short(Math.max(0,...ms.map(m=>m.merit||0))),esc((ms.slice().sort((a,b)=>b.merit-a.merit)[0]||{}).name||"—"));
   // groups
   const groups={};
   for(const m of ms){const g=m.group||"未分團";groups[g]=groups[g]||{label:g,value:0,count:0};groups[g].value+=(m[groupMetric]||0);groups[g].count++}
@@ -238,7 +245,7 @@ function renderMembers(){
         <div><span class="mname">${esc(m.name)}</span><span class="tag">${esc(m.group||"未分團")}</span>${m.city?`<span class="tag">主城 ${m.city}</span>`:""}
         <div class="hint">貢獻 ${fmt(m.contribution)} · 攻城 ${short(m.siege)} · 翻地 ${fmt(m.flips)}${m.note?" · "+esc(m.note):""}</div></div>
       </div>
-      <div class="mstats">勢力 <b>${short(m.power)}</b><br>武勳 <b>${short(m.merit)}</b>
+      <div class="mstats">勢力 <b>${short(m.power)}</b><br>功勳 <b>${short(m.merit)}</b>
       ${admin?`<br><button class="danger small delBtn" data-name="${esc(m.name)}">刪除</button>`:""}</div>
     </div>`).join("")
     :'<div class="empty">暫無成員數據<br><span class="hint">到下方「錄入」填寫第一筆，或由管理員批量匯入。</span></div>';
@@ -257,7 +264,7 @@ function drawTrend(){
   const c=$("trend"),ctx=c.getContext("2d"),h=DATA.history||[];
   ctx.clearRect(0,0,c.width,c.height);
   if(h.length<2){$("trendHint").textContent="累積兩次以上更新後，這裡會顯示走勢圖。";return}
-  $("trendHint").textContent="勢力值（金）與武勳（藍）走勢 · "+new Date(h[0].t).toLocaleDateString("zh-Hant")+" 至 "+new Date(h[h.length-1].t).toLocaleDateString("zh-Hant");
+  $("trendHint").textContent="勢力值（金）與功勳（藍）走勢 · "+new Date(h[0].t).toLocaleDateString("zh-Hant")+" 至 "+new Date(h[h.length-1].t).toLocaleDateString("zh-Hant");
   const line=(key,color)=>{
     const vals=h.map(p=>p[key]||0),min=Math.min(...vals),max=Math.max(...vals),span=(max-min)||1;
     ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=4;ctx.lineJoin="round";
@@ -283,11 +290,43 @@ $("saveBtn").onclick=async()=>{
 };
 const parseNum=s=>{s=String(s||"").trim().replace(/,/g,"");if(s.endsWith("萬"))return Math.round(parseFloat(s)*10000);if(s.endsWith("億"))return Math.round(parseFloat(s)*1e8);return Math.round(parseFloat(s)||0)};
 function parseImport(){
-  return $("importText").value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean)
-    .map(l=>l.split(/\t|,/).map(s=>s.trim()))
-    .filter(c=>c[0]&&c[0]!=="名稱"&&c[0]!=="玩家名稱")
-    .map(c=>({name:c[0],group:c[1]||"未分團",power:parseNum(c[2]),merit:parseNum(c[3]),contribution:parseNum(c[4]),siege:parseNum(c[5]),flips:parseNum(c[6]),city:parseNum(c[7])}));
+  const rows=$("importText").value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean)
+    .map(l=>l.split(/\t|,/).map(s=>s.trim().replace(/^"|"$/g,"")));
+  if(!rows.length)return[];
+  const aliases={name:["名稱","玩家名稱","玩家","名字","成員"],group:["團","所屬團","分組","團別","隊伍"],power:["勢力值","勢力"],merit:["功勳","武勳"],contribution:["貢獻","同盟貢獻"],siege:["攻城值","攻城"],flips:["翻地數","翻地"],city:["主城等級","主城"]};
+  let idx={name:0,group:1,power:2,merit:3,contribution:4,siege:5,flips:6,city:7},start=0;
+  const head=rows[0];
+  if(head.some(h=>Object.values(aliases).flat().includes(h))){
+    start=1;
+    for(const k in aliases){const i=head.findIndex(h=>aliases[k].includes(h));idx[k]=i}
+  }
+  const get=(c,k)=>idx[k]>=0?c[idx[k]]:"";
+  return rows.slice(start).filter(c=>get(c,"name"))
+    .map(c=>({name:get(c,"name"),group:get(c,"group")||"未分團",power:parseNum(get(c,"power")),merit:parseNum(get(c,"merit")),contribution:parseNum(get(c,"contribution")),siege:parseNum(get(c,"siege")),flips:parseNum(get(c,"flips")),city:parseNum(get(c,"city"))}));
 }
+async function handleImportFile(file){
+  if(!file)return;
+  $("fileStatus").textContent="正在讀取 "+file.name+" …";
+  try{
+    let text;
+    if(/\.(xlsx|xls)$/i.test(file.name)){
+      if(typeof XLSX==="undefined")throw new Error("Excel 讀取元件載入失敗，請改用 CSV 檔案");
+      const wb=XLSX.read(await file.arrayBuffer());
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      text=XLSX.utils.sheet_to_json(ws,{header:1,defval:""}).map(r=>r.join("\t")).join("\n");
+    }else{
+      text=await file.text();
+    }
+    $("importText").value=text.trim();
+    const n=parseImport().length;
+    $("fileStatus").textContent=n?("已讀取 "+file.name+"，共 "+n+" 位成員。檢查下方內容後，按「匯入並合併」或「匯入並取代全部」。"):"檔案內找不到可匯入的成員數據，請檢查欄位格式。";
+    if(n)toast("已讀取 "+n+" 位成員");
+  }catch(e){$("fileStatus").textContent="讀取失敗："+e.message;toast("檔案讀取失敗")}
+}
+$("pickFile").onclick=()=>$("importFile").click();
+$("importFile").onchange=e=>{handleImportFile(e.target.files[0]);e.target.value=""};
+$("importText").addEventListener("dragover",e=>e.preventDefault());
+$("importText").addEventListener("drop",e=>{e.preventDefault();handleImportFile(e.dataTransfer.files[0])});
 async function doImport(mode){
   const members=parseImport();
   if(!members.length)return toast("沒有可匯入的數據，請檢查格式");
@@ -298,7 +337,7 @@ async function doImport(mode){
 $("importMerge").onclick=()=>doImport("merge");
 $("importReplace").onclick=()=>doImport("replace");
 $("exportCsv").onclick=()=>{
-  const rows=[["名稱","團","勢力值","武勳","貢獻","攻城值","翻地","主城等級","備註","最後更新"],
+  const rows=[["名稱","團","勢力值","功勳","貢獻","攻城值","翻地","主城等級","備註","最後更新"],
     ...(DATA.members||[]).map(m=>[m.name,m.group,m.power,m.merit,m.contribution,m.siege,m.flips,m.city,m.note,m.updatedAt])];
   const blob=new Blob(["\ufeff"+rows.map(r=>r.map(x=>`"${String(x??"").replace(/"/g,'""')}"`).join(",")).join("\n")],{type:"text/csv"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="sanzhan-stats.csv";a.click();
