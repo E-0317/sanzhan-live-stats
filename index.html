@@ -57,6 +57,9 @@ button:active{opacity:.8}
 .toast.show{transform:translateX(-50%) translateY(0)}
 canvas{width:100%;height:170px;display:block}
 .seg{display:flex;gap:6px}.seg button{flex:1}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 2px}
+.chips button{flex:1;min-width:96px;background:var(--card);color:var(--text);border:1px solid var(--line);font-weight:400;padding:9px 8px}
+.chips button.on{background:var(--gold);color:#1a1206;font-weight:700;border-color:var(--gold)}
 .seg button.on{background:var(--gold);color:#1a1206;font-weight:700}
 </style>
 </head>
@@ -66,6 +69,7 @@ canvas{width:100%;height:170px;display:block}
   <h1 id="allianceName">同盟數據中心</h1>
   <div class="sub">三國誌戰略版 · 即時統計<span id="serverInfo"></span></div>
   <div class="live"><span class="dot" id="liveDot"></span><span id="liveText">連線中…</span></div>
+  <div class="chips" id="allianceChips"></div>
 </header>
 <nav>
   <a href="#overview">總覽</a><a href="#rank">排行榜</a><a href="#members">成員</a><a href="#entry">錄入</a><a href="#admin">管理</a>
@@ -75,7 +79,7 @@ canvas{width:100%;height:170px;display:block}
 <div class="kpis" id="kpis"></div>
 
 <div class="card" style="margin-top:12px">
-  <div class="row" style="justify-content:space-between"><b>各團比較</b>
+  <div class="row" style="justify-content:space-between"><b id="compareTitle">各團比較</b>
     <div class="seg" id="groupMetric">
       <button data-m="power" class="on ghost small">勢力值</button>
       <button data-m="merit" class="ghost small">功勳</button>
@@ -120,6 +124,7 @@ canvas{width:100%;height:170px;display:block}
 <h2 id="entry">錄入／更新我的數據</h2>
 <div class="card">
   <p class="hint" style="margin-top:0">填寫後按儲存，全盟即時看到。名稱相同會自動更新舊紀錄，不會重複。</p>
+  <div style="margin-bottom:10px"><label>所屬同盟 *</label><select id="f_alliance"></select></div>
   <div class="grid">
     <div><label>玩家名稱 *</label><input id="f_name" placeholder="遊戲內名稱"></div>
     <div><label>所屬團</label><input id="f_group" placeholder="例如：一團" list="groupList"><datalist id="groupList"></datalist></div>
@@ -141,6 +146,16 @@ canvas{width:100%;height:170px;display:block}
 <div class="card">
   <label>管理員密碼（匯入、刪除、設定時需要）</label>
   <input id="adminPw" type="password" placeholder="輸入管理員密碼">
+  <hr style="border-color:var(--line);margin:16px 0">
+  <b>多盟管理</b>
+  <div style="margin-top:10px"><label>管理操作對象（匯入、刪除、清空、設定套用到此同盟）</label><select id="adminAlliance"></select></div>
+  <div class="grid" style="margin-top:10px">
+    <div><label>新同盟名稱</label><input id="newAllianceName" placeholder="例如：敵盟／分盟"></div>
+    <div><label>區服</label><input id="newAllianceServer" placeholder="例如：S1234"></div>
+    <div><label>賽季</label><input id="newAllianceSeason" placeholder="例如：PK 賽季"></div>
+    <div style="align-self:end"><button id="createAlliance" style="width:100%">新增同盟</button></div>
+  </div>
+  <div class="row" style="margin-top:10px"><button class="danger ghost" id="deleteAlliance">刪除上方所選同盟</button></div>
   <p class="hint">批量匯入方法一（電腦檔案）：選擇 CSV、TSV、TXT 或 Excel（.xlsx／.xls）檔案，內容會自動填入下方，檢查後再按「匯入並合併」或「匯入並取代全部」。也可以把檔案直接拖放到下方文字框。</p>
   <div class="row">
     <button class="ghost" id="pickFile" style="flex:1">📁 從電腦選擇檔案匯入</button>
@@ -163,7 +178,7 @@ canvas{width:100%;height:170px;display:block}
   </div>
   <div class="row" style="margin-top:14px">
     <button class="ghost" id="demoBtn">預覽示範數據</button>
-    <button class="danger" id="clearAll">清空全部數據</button>
+    <button class="danger" id="clearAll">清空所選同盟數據</button>
   </div>
   <p class="hint">點選成員列表中的任何一位，可把其數據填回上方表格修改；管理員輸入密碼後，成員列右側會出現刪除按鈕。</p>
 </div>
@@ -176,13 +191,23 @@ const $=id=>document.getElementById(id);
 const fmt=n=>Number(n||0).toLocaleString("zh-Hant");
 const short=n=>n>=100000000?(n/100000000).toFixed(2)+"億":n>=10000?(n/10000).toFixed(1)+"萬":fmt(n);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let DATA={settings:{},members:[],history:[],updatedAt:null};
+let DATA={alliances:[],updatedAt:null};
 let demo=false, groupMetric="power", rankMetric="power", lastSync=null;
+let selectedId=localStorage.getItem("sanzhan-alliance")||"all";
+const alliances=()=>DATA.alliances||[];
+const selAlliance=()=>alliances().find(a=>a.id===selectedId)||null;
+const viewAlliances=()=>selectedId==="all"?alliances():(selAlliance()?[selAlliance()]:alliances());
+const viewMembers=()=>viewAlliances().flatMap(a=>(a.members||[]).map(m=>({...m,_aid:a.id,_aname:a.name})));
+const adminAllianceId=()=>$("adminAlliance").value||(alliances()[0]||{}).id;
 
-const DEMO={settings:{allianceName:"示範同盟",server:"S0000",season:"示範"},updatedAt:new Date().toISOString(),
-members:[["曹操","一團",28500,210000,3600,52000,140,10],["劉備","一團",26100,188000,3300,47000,125,10],["孫權","二團",25400,175000,3100,44000,118,10],["諸葛亮","二團",24800,169000,3050,41000,112,10],["周瑜","三團",23900,158000,2900,39000,104,9],["司馬懿","三團",23100,149000,2750,36000,98,9],["呂布","一團",22600,143000,2600,34000,90,9],["趙雲","二團",21900,136000,2500,32000,86,9]]
-.map(a=>({name:a[0],group:a[1],power:a[2],merit:a[3],contribution:a[4],siege:a[5],flips:a[6],city:a[7],note:"",updatedAt:new Date().toISOString()})),
-history:Array.from({length:14},(_,i)=>({t:new Date(Date.now()-(13-i)*864e5).toISOString(),members:8,power:150000+i*3200,merit:900000+i*30000,contribution:20000+i*300}))};
+const demoMembers=arr=>arr.map(a=>({name:a[0],group:a[1],power:a[2],merit:a[3],contribution:a[4],siege:a[5],flips:a[6],city:a[7],note:"",updatedAt:new Date().toISOString()}));
+const demoHistory=(base,step)=>Array.from({length:14},(_,i)=>({t:new Date(Date.now()-(13-i)*864e5).toISOString(),members:5,power:base+i*step,merit:base*5+i*step*8,contribution:12000+i*200}));
+const DEMO={updatedAt:new Date().toISOString(),alliances:[
+ {id:"demo1",name:"示範一盟",server:"S0000",season:"示範",history:demoHistory(120000,2600),
+  members:demoMembers([["曹操","一團",28500,210000,3600,52000,140,10],["劉備","一團",26100,188000,3300,47000,125,10],["孫權","二團",25400,175000,3100,44000,118,10],["諸葛亮","二團",24800,169000,3050,41000,112,10],["呂布","一團",22600,143000,2600,34000,90,9]])},
+ {id:"demo2",name:"示範二盟",server:"S0000",season:"示範",history:demoHistory(95000,2100),
+  members:demoMembers([["周瑜","三團",23900,158000,2900,39000,104,9],["司馬懿","三團",23100,149000,2750,36000,98,9],["趙雲","二團",21900,136000,2500,32000,86,9],["關羽","一團",21400,131000,2400,31000,82,9]])}
+]};
 
 function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2600)}
 async function api(body){
@@ -204,9 +229,16 @@ function bars(el,rows,cls){
   el.innerHTML=rows.length?rows.map(r=>`<div class="bar-row"><div>${esc(r.label)}</div><div class="bar-track"><div class="bar-fill ${cls||""}" style="width:${Math.max(2,r.value/max*100)}%"></div></div><div class="bar-val">${short(r.value)}</div></div>`).join(""):'<div class="empty">暫無數據</div>';
 }
 function render(){
-  const ms=DATA.members||[],t=totals(ms),n=ms.length;
-  $("allianceName").textContent=DATA.settings.allianceName||"同盟數據中心";
-  $("serverInfo").textContent=[DATA.settings.server,DATA.settings.season].filter(Boolean).map(s=>" · "+s).join("");
+  if(selectedId!=="all"&&!selAlliance())selectedId="all";
+  const ms=viewMembers(),t=totals(ms),n=ms.length,sel=selAlliance();
+  $("allianceChips").innerHTML=
+    `<button data-aid="all" class="${selectedId==="all"?"on":""}">全部同盟對比 (${alliances().length})</button>`+
+    alliances().map(a=>`<button data-aid="${a.id}" class="${selectedId===a.id?"on":""}">${esc(a.name)} (${(a.members||[]).length})</button>`).join("");
+  $("allianceChips").querySelectorAll("button").forEach(b=>b.onclick=()=>{selectedId=b.dataset.aid;localStorage.setItem("sanzhan-alliance",selectedId);render()});
+  const opts=alliances().map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join("");
+  for(const id of["f_alliance","adminAlliance"]){const cur=$(id).value;$(id).innerHTML=opts;$(id).value=alliances().some(a=>a.id===cur)?cur:(sel?sel.id:(alliances()[0]||{}).id||"")}
+  $("allianceName").textContent=sel?sel.name:"多盟數據中心";
+  $("serverInfo").textContent=sel?[sel.server,sel.season].filter(Boolean).map(x=>" · "+x).join(""):" · "+alliances().length+" 個同盟";
   const today=ms.filter(m=>m.updatedAt&&new Date(m.updatedAt).toDateString()===new Date().toDateString()).length;
   const kpi=(l,v,e)=>`<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="extra">${e}</div></div>`;
   $("kpis").innerHTML=
@@ -218,50 +250,63 @@ function render(){
     kpi("總翻地",fmt(t.flips),"平均 "+fmt(n?Math.round(t.flips/n):0))+
     kpi("最高勢力",short(Math.max(0,...ms.map(m=>m.power||0))),esc((ms.slice().sort((a,b)=>b.power-a.power)[0]||{}).name||"—"))+
     kpi("最高功勳",short(Math.max(0,...ms.map(m=>m.merit||0))),esc((ms.slice().sort((a,b)=>b.merit-a.merit)[0]||{}).name||"—"));
-  // groups
-  const groups={};
-  for(const m of ms){const g=m.group||"未分團";groups[g]=groups[g]||{label:g,value:0,count:0};groups[g].value+=(m[groupMetric]||0);groups[g].count++}
-  bars($("groupBars"),Object.values(groups).sort((a,b)=>b.value-a.value).map(g=>({label:`${g.label} (${g.count})`,value:g.value})));
+  if(selectedId==="all"){
+    $("compareTitle").textContent="各盟比較";
+    bars($("groupBars"),alliances().map(a=>({label:`${a.name} (${(a.members||[]).length})`,value:(a.members||[]).reduce((x,m)=>x+(m[groupMetric]||0),0)})).sort((a,b)=>b.value-a.value));
+  }else{
+    $("compareTitle").textContent="各團比較";
+    const groups={};
+    for(const m of ms){const g=m.group||"未分團";groups[g]=groups[g]||{label:g,value:0,count:0};groups[g].value+=(m[groupMetric]||0);groups[g].count++}
+    bars($("groupBars"),Object.values(groups).sort((a,b)=>b.value-a.value).map(g=>({label:`${g.label} (${g.count})`,value:g.value})));
+  }
   // ranking top 10
-  bars($("rankBars"),ms.slice().sort((a,b)=>(b[rankMetric]||0)-(a[rankMetric]||0)).slice(0,10).map((m,i)=>({label:`${i+1}. ${m.name}`,value:m[rankMetric]||0})),rankMetric==="merit"?"blue":rankMetric==="contribution"?"green":"");
+  bars($("rankBars"),ms.slice().sort((a,b)=>(b[rankMetric]||0)-(a[rankMetric]||0)).slice(0,10).map((m,i)=>({label:`${i+1}. ${m.name}${selectedId==="all"?"（"+m._aname+"）":""}`,value:m[rankMetric]||0})),rankMetric==="merit"?"blue":rankMetric==="contribution"?"green":"");
   // filters
   const gnames=[...new Set(ms.map(m=>m.group||"未分團"))].sort();
   const cur=$("groupFilter").value;
   $("groupFilter").innerHTML='<option value="">全部團別</option>'+gnames.map(g=>`<option ${g===cur?"selected":""}>${esc(g)}</option>`).join("");
   $("groupList").innerHTML=gnames.map(g=>`<option value="${esc(g)}">`).join("");
   renderMembers();drawTrend();
-  if(document.activeElement.id!=="s_name")$("s_name").value=DATA.settings.allianceName||"";
-  if(document.activeElement.id!=="s_server")$("s_server").value=DATA.settings.server||"";
-  if(document.activeElement.id!=="s_season")$("s_season").value=DATA.settings.season||"";
+  const adm=alliances().find(a=>a.id===adminAllianceId())||{};
+  if(document.activeElement.id!=="s_name")$("s_name").value=adm.name||"";
+  if(document.activeElement.id!=="s_server")$("s_server").value=adm.server||"";
+  if(document.activeElement.id!=="s_season")$("s_season").value=adm.season||"";
 }
 function renderMembers(){
   const q=$("search").value.trim(),g=$("groupFilter").value,sort=$("sortBy").value;
-  let ms=(DATA.members||[]).filter(m=>(!q||m.name.includes(q))&&(!g||(m.group||"未分團")===g));
+  let ms=viewMembers().filter(m=>(!q||m.name.includes(q))&&(!g||(m.group||"未分團")===g));
   ms.sort((a,b)=>sort==="updatedAt"?new Date(b.updatedAt||0)-new Date(a.updatedAt||0):(b[sort]||0)-(a[sort]||0));
   const admin=!!$("adminPw").value;
   $("memberList").innerHTML=ms.length?ms.map((m,i)=>`
-    <div class="member" data-name="${esc(m.name)}">
+    <div class="member" data-name="${esc(m.name)}" data-aid="${m._aid}">
       <div style="display:flex;gap:6px;min-width:0"><span class="rank">${i+1}</span>
-        <div><span class="mname">${esc(m.name)}</span><span class="tag">${esc(m.group||"未分團")}</span>${m.city?`<span class="tag">主城 ${m.city}</span>`:""}
+        <div><span class="mname">${esc(m.name)}</span>${selectedId==="all"?`<span class="tag">${esc(m._aname)}</span>`:""}<span class="tag">${esc(m.group||"未分團")}</span>${m.city?`<span class="tag">主城 ${m.city}</span>`:""}
         <div class="hint">貢獻 ${fmt(m.contribution)} · 攻城 ${short(m.siege)} · 翻地 ${fmt(m.flips)}${m.note?" · "+esc(m.note):""}</div></div>
       </div>
       <div class="mstats">勢力 <b>${short(m.power)}</b><br>功勳 <b>${short(m.merit)}</b>
-      ${admin?`<br><button class="danger small delBtn" data-name="${esc(m.name)}">刪除</button>`:""}</div>
+      ${admin?`<br><button class="danger small delBtn" data-name="${esc(m.name)}" data-aid="${m._aid}">刪除</button>`:""}</div>
     </div>`).join("")
     :'<div class="empty">暫無成員數據<br><span class="hint">到下方「錄入」填寫第一筆，或由管理員批量匯入。</span></div>';
   document.querySelectorAll(".member").forEach(el=>el.onclick=e=>{
     if(e.target.classList.contains("delBtn"))return;
-    const m=DATA.members.find(x=>x.name===el.dataset.name);if(!m)return;
+    const m=viewMembers().find(x=>x.name===el.dataset.name&&x._aid===el.dataset.aid);if(!m)return;
+    $("f_alliance").value=m._aid;
     for(const k of["name","group","power","merit","contribution","siege","flips","city","note"])$("f_"+k).value=m[k]??"";
     document.querySelector("#entry").scrollIntoView({behavior:"smooth"});toast("已填入 "+m.name+" 的數據，可修改後儲存");
   });
   document.querySelectorAll(".delBtn").forEach(b=>b.onclick=async()=>{
     if(!confirm("確定刪除 "+b.dataset.name+"？"))return;
-    try{DATA=await api({action:"delete",name:b.dataset.name,password:$("adminPw").value});render();toast("已刪除")}catch(e){toast(e.message)}
+    try{DATA=await api({action:"delete",allianceId:b.dataset.aid,name:b.dataset.name,password:$("adminPw").value});render();toast("已刪除")}catch(e){toast(e.message)}
   });
 }
 function drawTrend(){
-  const c=$("trend"),ctx=c.getContext("2d"),h=DATA.history||[];
+  const c=$("trend"),ctx=c.getContext("2d");
+  let h;
+  if(selectedId==="all"){
+    const byDay={};
+    for(const a of alliances())for(const pt of a.history||[]){const d=pt.t.slice(0,10);byDay[d]=byDay[d]||{};byDay[d][a.id]=pt}
+    h=Object.keys(byDay).sort().map(d=>{const pts=Object.values(byDay[d]);return{t:d,members:pts.reduce((x,p)=>x+(p.members||0),0),power:pts.reduce((x,p)=>x+(p.power||0),0),merit:pts.reduce((x,p)=>x+(p.merit||0),0),contribution:pts.reduce((x,p)=>x+(p.contribution||0),0)}});
+  }else h=(selAlliance()||{}).history||[];
   ctx.clearRect(0,0,c.width,c.height);
   if(h.length<2){$("trendHint").textContent="累積兩次以上更新後，這裡會顯示走勢圖。";return}
   $("trendHint").textContent="勢力值（金）與功勳（藍）走勢 · "+new Date(h[0].t).toLocaleDateString("zh-Hant")+" 至 "+new Date(h[h.length-1].t).toLocaleDateString("zh-Hant");
@@ -285,7 +330,7 @@ $("saveBtn").onclick=async()=>{
   const member={};for(const k of["name","group","power","merit","contribution","siege","flips","city","note"])member[k]=$("f_"+k).value;
   if(!member.name.trim())return toast("請填寫玩家名稱");
   $("saveBtn").disabled=true;
-  try{DATA=await api({action:"upsert",member});render();toast("已儲存，全盟即時同步");document.querySelector("#overview").scrollIntoView({behavior:"smooth"})}
+  try{DATA=await api({action:"upsert",allianceId:$("f_alliance").value,member});render();toast("已儲存，全盟即時同步");document.querySelector("#overview").scrollIntoView({behavior:"smooth"})}
   catch(e){toast(e.message)}finally{$("saveBtn").disabled=false}
 };
 const parseNum=s=>{s=String(s||"").trim().replace(/,/g,"");if(s.endsWith("萬"))return Math.round(parseFloat(s)*10000);if(s.endsWith("億"))return Math.round(parseFloat(s)*1e8);return Math.round(parseFloat(s)||0)};
@@ -331,24 +376,40 @@ async function doImport(mode){
   const members=parseImport();
   if(!members.length)return toast("沒有可匯入的數據，請檢查格式");
   if(mode==="replace"&&!confirm("將取代全部現有數據（共 "+members.length+" 人），確定？"))return;
-  try{DATA=await api({action:"import",mode,members,password:$("adminPw").value});render();toast("已匯入 "+members.length+" 人")}
+  try{DATA=await api({action:"import",allianceId:adminAllianceId(),mode,members,password:$("adminPw").value});render();toast("已匯入 "+members.length+" 人")}
   catch(e){toast(e.message)}
 }
 $("importMerge").onclick=()=>doImport("merge");
 $("importReplace").onclick=()=>doImport("replace");
 $("exportCsv").onclick=()=>{
-  const rows=[["名稱","團","勢力值","功勳","貢獻","攻城值","翻地","主城等級","備註","最後更新"],
-    ...(DATA.members||[]).map(m=>[m.name,m.group,m.power,m.merit,m.contribution,m.siege,m.flips,m.city,m.note,m.updatedAt])];
+  const rows=[["同盟","名稱","團","勢力值","功勳","貢獻","攻城值","翻地","主城等級","備註","最後更新"],
+    ...viewMembers().map(m=>[m._aname,m.name,m.group,m.power,m.merit,m.contribution,m.siege,m.flips,m.city,m.note,m.updatedAt])];
   const blob=new Blob(["\ufeff"+rows.map(r=>r.map(x=>`"${String(x??"").replace(/"/g,'""')}"`).join(",")).join("\n")],{type:"text/csv"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="sanzhan-stats.csv";a.click();
 };
 $("saveSettings").onclick=async()=>{
-  try{DATA=await api({action:"settings",password:$("adminPw").value,settings:{allianceName:$("s_name").value,server:$("s_server").value,season:$("s_season").value}});render();toast("設定已儲存")}
+  try{DATA=await api({action:"settings",allianceId:adminAllianceId(),password:$("adminPw").value,settings:{allianceName:$("s_name").value,server:$("s_server").value,season:$("s_season").value}});render();toast("設定已儲存")}
   catch(e){toast(e.message)}
 };
 $("clearAll").onclick=async()=>{
-  if(!confirm("確定清空全部成員數據？此操作不能復原。"))return;
-  try{DATA=await api({action:"clear",password:$("adminPw").value});render();toast("已清空")}catch(e){toast(e.message)}
+  const admName=(alliances().find(a=>a.id===adminAllianceId())||{}).name||"";
+  if(!confirm("確定清空「"+admName+"」全部成員數據？此操作不能復原。"))return;
+  try{DATA=await api({action:"clear",allianceId:adminAllianceId(),password:$("adminPw").value});render();toast("已清空")}catch(e){toast(e.message)}
+};
+$("adminAlliance").onchange=render;
+$("createAlliance").onclick=async()=>{
+  const name=$("newAllianceName").value.trim();
+  if(!name)return toast("請填寫新同盟名稱");
+  try{DATA=await api({action:"createAlliance",password:$("adminPw").value,name,server:$("newAllianceServer").value,season:$("newAllianceSeason").value});
+    selectedId=DATA.alliances[DATA.alliances.length-1].id;localStorage.setItem("sanzhan-alliance",selectedId);
+    $("newAllianceName").value=$("newAllianceServer").value=$("newAllianceSeason").value="";render();toast("已新增同盟「"+name+"」")}
+  catch(e){toast(e.message)}
+};
+$("deleteAlliance").onclick=async()=>{
+  const adm=alliances().find(a=>a.id===adminAllianceId());if(!adm)return;
+  if(!confirm("確定刪除同盟「"+adm.name+"」及其全部成員數據？此操作不能復原。"))return;
+  try{DATA=await api({action:"deleteAlliance",allianceId:adm.id,password:$("adminPw").value});selectedId="all";render();toast("已刪除同盟")}
+  catch(e){toast(e.message)}
 };
 $("demoBtn").onclick=()=>{
   demo=!demo;$("demoBtn").textContent=demo?"退出示範，回到真實數據":"預覽示範數據";
