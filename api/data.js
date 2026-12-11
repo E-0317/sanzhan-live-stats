@@ -5,12 +5,13 @@ const BLOB_PATH = "sanzhan-live-stats/data.json";
 // Admin password is the same one E set for the alliance law site; only its hash is stored.
 const ADMIN_HASH = "2dbf04f348e557bd67f6509a697e5b1e4d1cc4b98016f319331649e582a697f2";
 
-const emptyData = () => ({
-  settings: { allianceName: "同盟數據中心", server: "", season: "" },
+const newAlliance = (name = "同盟數據中心", server = "", season = "") => ({
+  id: crypto.randomUUID().slice(0, 8),
+  name, server, season,
   members: [],
   history: [],
-  updatedAt: null,
 });
+const emptyData = () => ({ alliances: [{ ...newAlliance(), id: "main" }], updatedAt: null });
 
 function isAdmin(password) {
   if (!password) return false;
@@ -24,24 +25,36 @@ async function readData() {
   const res = await fetch(`${blobs[0].url}?t=${Date.now()}`, { cache: "no-store" });
   if (!res.ok) return emptyData();
   const data = await res.json();
-  return { ...emptyData(), ...data, settings: { ...emptyData().settings, ...(data.settings || {}) } };
+  if (Array.isArray(data.alliances) && data.alliances.length) return data;
+  // Migrate legacy single-alliance format.
+  const a = newAlliance(
+    data.settings?.allianceName || "同盟數據中心",
+    data.settings?.server || "",
+    data.settings?.season || ""
+  );
+  a.id = "main";
+  a.members = Array.isArray(data.members) ? data.members : [];
+  a.history = Array.isArray(data.history) ? data.history : [];
+  return { alliances: [a], updatedAt: data.updatedAt || null };
 }
 
-async function writeData(data) {
+async function writeData(data, changedAlliance) {
   data.updatedAt = new Date().toISOString();
-  const totals = data.members.reduce(
-    (a, m) => ({
-      power: a.power + (m.power || 0),
-      merit: a.merit + (m.merit || 0),
-      contribution: a.contribution + (m.contribution || 0),
-    }),
-    { power: 0, merit: 0, contribution: 0 }
-  );
-  const point = { t: data.updatedAt, members: data.members.length, ...totals };
-  const last = data.history[data.history.length - 1];
-  if (last && Date.now() - new Date(last.t).getTime() < 60000) data.history[data.history.length - 1] = point;
-  else data.history.push(point);
-  data.history = data.history.slice(-500);
+  if (changedAlliance) {
+    const totals = changedAlliance.members.reduce(
+      (acc, m) => ({
+        power: acc.power + (m.power || 0),
+        merit: acc.merit + (m.merit || 0),
+        contribution: acc.contribution + (m.contribution || 0),
+      }),
+      { power: 0, merit: 0, contribution: 0 }
+    );
+    const point = { t: data.updatedAt, members: changedAlliance.members.length, ...totals };
+    const last = changedAlliance.history[changedAlliance.history.length - 1];
+    if (last && Date.now() - new Date(last.t).getTime() < 60000) changedAlliance.history[changedAlliance.history.length - 1] = point;
+    else changedAlliance.history.push(point);
+    changedAlliance.history = changedAlliance.history.slice(-500);
+  }
   await put(BLOB_PATH, JSON.stringify(data), {
     access: "public",
     addRandomSuffix: false,
@@ -83,50 +96,61 @@ export default async function handler(req, res) {
 
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
     const data = await readData();
+    const alliance = data.alliances.find((a) => a.id === body.allianceId) || data.alliances[0];
 
     if (body.action === "upsert") {
       const member = cleanMember(body.member);
       if (!member) return res.status(400).json({ error: "請填寫玩家名稱" });
-      const i = data.members.findIndex((m) => m.name === member.name);
-      if (i >= 0) data.members[i] = member;
+      const i = alliance.members.findIndex((m) => m.name === member.name);
+      if (i >= 0) alliance.members[i] = member;
       else {
-        if (data.members.length >= 300) return res.status(400).json({ error: "成員已達上限 300" });
-        data.members.push(member);
+        if (alliance.members.length >= 300) return res.status(400).json({ error: "此同盟成員已達上限 300" });
+        alliance.members.push(member);
       }
-      return res.status(200).json(await writeData(data));
+      return res.status(200).json(await writeData(data, alliance));
     }
 
     // Everything below is admin-only.
     if (!isAdmin(body.password)) return res.status(401).json({ error: "管理員密碼錯誤" });
 
-    if (body.action === "delete") {
-      data.members = data.members.filter((m) => m.name !== str(body.name, 40));
+    if (body.action === "createAlliance") {
+      if (data.alliances.length >= 20) return res.status(400).json({ error: "同盟數量已達上限 20" });
+      const name = str(body.name, 40);
+      if (!name) return res.status(400).json({ error: "請填寫同盟名稱" });
+      data.alliances.push(newAlliance(name, str(body.server, 40), str(body.season, 40)));
       return res.status(200).json(await writeData(data));
+    }
+    if (body.action === "deleteAlliance") {
+      if (data.alliances.length <= 1) return res.status(400).json({ error: "至少要保留一個同盟" });
+      data.alliances = data.alliances.filter((a) => a.id !== alliance.id);
+      return res.status(200).json(await writeData(data));
+    }
+    if (body.action === "delete") {
+      alliance.members = alliance.members.filter((m) => m.name !== str(body.name, 40));
+      return res.status(200).json(await writeData(data, alliance));
     }
     if (body.action === "import") {
       const incoming = (Array.isArray(body.members) ? body.members : []).map(cleanMember).filter(Boolean).slice(0, 300);
       if (!incoming.length) return res.status(400).json({ error: "沒有可匯入的數據" });
-      if (body.mode === "replace") data.members = incoming;
+      if (body.mode === "replace") alliance.members = incoming;
       else {
         for (const m of incoming) {
-          const i = data.members.findIndex((x) => x.name === m.name);
-          if (i >= 0) data.members[i] = m; else if (data.members.length < 300) data.members.push(m);
+          const i = alliance.members.findIndex((x) => x.name === m.name);
+          if (i >= 0) alliance.members[i] = m; else if (alliance.members.length < 300) alliance.members.push(m);
         }
       }
-      return res.status(200).json(await writeData(data));
+      return res.status(200).json(await writeData(data, alliance));
     }
     if (body.action === "settings") {
-      data.settings = {
-        allianceName: str(body.settings?.allianceName, 40) || "同盟數據中心",
-        server: str(body.settings?.server, 40),
-        season: str(body.settings?.season, 40),
-      };
+      alliance.name = str(body.settings?.allianceName, 40) || alliance.name;
+      alliance.server = str(body.settings?.server, 40);
+      alliance.season = str(body.settings?.season, 40);
       return res.status(200).json(await writeData(data));
     }
     if (body.action === "clear") {
-      data.members = [];
-      data.history = [];
-      return res.status(200).json(await writeData(data));
+      alliance.members = [];
+      alliance.history = [];
+      return res.status(200).json(await writeData(data, alliance));
     }
     return res.status(400).json({ error: "未知操作" });
   } catch (e) {
