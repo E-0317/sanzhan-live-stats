@@ -2,21 +2,48 @@ import { put, list } from "@vercel/blob";
 import crypto from "node:crypto";
 
 const BLOB_PATH = "sanzhan-live-stats/data.json";
-// Admin password is the same one E set for the alliance law site; only its hash is stored.
+// Master admin password (same one E set for the alliance law site); only its hash is stored.
 const ADMIN_HASH = "2dbf04f348e557bd67f6509a697e5b1e4d1cc4b98016f319331649e582a697f2";
+// Server-only secret for signing login tokens. Set in Vercel env; never in code.
+const AUTH_SECRET = process.env.AUTH_SECRET || ADMIN_HASH;
 
 const newAlliance = (name = "同盟數據中心", server = "", season = "") => ({
   id: crypto.randomUUID().slice(0, 8),
   name, server, season,
+  passwordHash: null,
   members: [],
   history: [],
 });
 const emptyData = () => ({ alliances: [{ ...newAlliance(), id: "main" }], updatedAt: null });
 
-function isAdmin(password) {
+const sha256 = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
+const alliancePwHash = (allianceId, password) => sha256(`sanzhan:${allianceId}:${password}`);
+
+function isMaster(password) {
   if (!password) return false;
-  const hash = crypto.createHash("sha256").update(String(password)).digest("hex");
-  return crypto.timingSafeEqual(Buffer.from(hash), Buffer.from(ADMIN_HASH));
+  return crypto.timingSafeEqual(Buffer.from(sha256(password)), Buffer.from(ADMIN_HASH));
+}
+
+// --- login tokens (HMAC-signed, 7 days) ---
+function makeToken(scope, allianceId) {
+  const payload = Buffer.from(JSON.stringify({
+    scope, aid: allianceId || null, exp: Date.now() + 7 * 864e5,
+  })).toString("base64url");
+  const sig = crypto.createHmac("sha256", AUTH_SECRET).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+function readToken(req) {
+  const auth = req.headers.authorization || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  const [payload, sig] = token.split(".");
+  if (!payload || !sig) return null;
+  const expected = crypto.createHmac("sha256", AUTH_SECRET).update(payload).digest("base64url");
+  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString());
+    if (!data.exp || data.exp < Date.now()) return null;
+    return data;
+  } catch { return null; }
 }
 
 async function readData() {
@@ -26,7 +53,6 @@ async function readData() {
   if (!res.ok) return emptyData();
   const data = await res.json();
   if (Array.isArray(data.alliances) && data.alliances.length) return data;
-  // Migrate legacy single-alliance format.
   const a = newAlliance(
     data.settings?.allianceName || "同盟數據中心",
     data.settings?.server || "",
@@ -36,6 +62,20 @@ async function readData() {
   a.members = Array.isArray(data.members) ? data.members : [];
   a.history = Array.isArray(data.history) ? data.history : [];
   return { alliances: [a], updatedAt: data.updatedAt || null };
+}
+
+// Strip secrets; alliance-scope viewers only ever receive their own alliance.
+function publicView(data, auth) {
+  const clean = (a) => ({
+    id: a.id, name: a.name, server: a.server, season: a.season,
+    hasPassword: !!a.passwordHash,
+    members: a.members || [], history: a.history || [],
+  });
+  if (auth?.scope === "master") {
+    return { scope: "master", alliances: data.alliances.map(clean), updatedAt: data.updatedAt };
+  }
+  const own = data.alliances.find((a) => a.id === auth?.aid);
+  return { scope: "alliance", alliances: own ? [clean(own)] : [], updatedAt: data.updatedAt };
 }
 
 async function writeData(data, changedAlliance) {
@@ -91,13 +131,43 @@ function cleanMember(m) {
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   try {
-    if (req.method === "GET") return res.status(200).json(await readData());
+    const auth = readToken(req);
+    const data = await readData();
+
+    if (req.method === "GET") {
+      if (!auth) return res.status(401).json({ error: "請先輸入同盟密碼", locked: true });
+      return res.status(200).json(publicView(data, auth));
+    }
     if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
-    const data = await readData();
-    const alliance = data.alliances.find((a) => a.id === body.allianceId) || data.alliances[0];
 
+    // Login: master password unlocks everything; an alliance password
+    // unlocks only that alliance (its name stays hidden until then).
+    if (body.action === "login") {
+      const password = String(body.password || "");
+      if (!password) return res.status(400).json({ error: "請輸入密碼" });
+      if (isMaster(password)) {
+        return res.status(200).json({ token: makeToken("master"), ...publicView(data, { scope: "master" }) });
+      }
+      const own = data.alliances.find(
+        (a) => a.passwordHash && a.passwordHash === alliancePwHash(a.id, password)
+      );
+      if (!own) return res.status(401).json({ error: "密碼錯誤，或該同盟尚未設定密碼" });
+      return res.status(200).json({
+        token: makeToken("alliance", own.id),
+        ...publicView(data, { scope: "alliance", aid: own.id }),
+      });
+    }
+
+    if (!auth) return res.status(401).json({ error: "請先輸入同盟密碼", locked: true });
+    const isMasterAuth = auth.scope === "master";
+    const alliance = isMasterAuth
+      ? data.alliances.find((a) => a.id === body.allianceId) || data.alliances[0]
+      : data.alliances.find((a) => a.id === auth.aid);
+    if (!alliance) return res.status(401).json({ error: "登入已失效，請重新輸入密碼", locked: true });
+
+    // Members of an alliance may enter/update data for their own alliance.
     if (body.action === "upsert") {
       const member = cleanMember(body.member);
       if (!member) return res.status(400).json({ error: "請填寫玩家名稱" });
@@ -107,27 +177,50 @@ export default async function handler(req, res) {
         if (alliance.members.length >= 300) return res.status(400).json({ error: "此同盟成員已達上限 300" });
         alliance.members.push(member);
       }
-      return res.status(200).json(await writeData(data, alliance));
+      await writeData(data, alliance);
+      return res.status(200).json(publicView(data, auth));
     }
 
-    // Everything below is admin-only.
-    if (!isAdmin(body.password)) return res.status(401).json({ error: "管理員密碼錯誤" });
+    // Everything below needs the master admin password.
+    if (!isMaster(body.password)) return res.status(401).json({ error: "管理員密碼錯誤" });
 
     if (body.action === "createAlliance") {
       if (data.alliances.length >= 20) return res.status(400).json({ error: "同盟數量已達上限 20" });
       const name = str(body.name, 40);
       if (!name) return res.status(400).json({ error: "請填寫同盟名稱" });
-      data.alliances.push(newAlliance(name, str(body.server, 40), str(body.season, 40)));
-      return res.status(200).json(await writeData(data));
+      const pw = String(body.alliancePassword || "");
+      if (pw.length < 4) return res.status(400).json({ error: "請為新同盟設定至少 4 位密碼" });
+      if (isMaster(pw)) return res.status(400).json({ error: "同盟密碼不能與管理員密碼相同" });
+      const a = newAlliance(name, str(body.server, 40), str(body.season, 40));
+      if (data.alliances.some((x) => x.passwordHash === alliancePwHash(x.id, pw))) {
+        return res.status(400).json({ error: "此密碼已被其他同盟使用，請換一個" });
+      }
+      a.passwordHash = alliancePwHash(a.id, pw);
+      data.alliances.push(a);
+      await writeData(data);
+      return res.status(200).json(publicView(data, auth));
+    }
+    if (body.action === "setAlliancePassword") {
+      const pw = String(body.alliancePassword || "");
+      if (pw.length < 4) return res.status(400).json({ error: "同盟密碼至少 4 位" });
+      if (isMaster(pw)) return res.status(400).json({ error: "同盟密碼不能與管理員密碼相同" });
+      if (data.alliances.some((x) => x.id !== alliance.id && x.passwordHash === alliancePwHash(x.id, pw))) {
+        return res.status(400).json({ error: "此密碼已被其他同盟使用，請換一個" });
+      }
+      alliance.passwordHash = alliancePwHash(alliance.id, pw);
+      await writeData(data);
+      return res.status(200).json(publicView(data, auth));
     }
     if (body.action === "deleteAlliance") {
       if (data.alliances.length <= 1) return res.status(400).json({ error: "至少要保留一個同盟" });
       data.alliances = data.alliances.filter((a) => a.id !== alliance.id);
-      return res.status(200).json(await writeData(data));
+      await writeData(data);
+      return res.status(200).json(publicView(data, auth));
     }
     if (body.action === "delete") {
       alliance.members = alliance.members.filter((m) => m.name !== str(body.name, 40));
-      return res.status(200).json(await writeData(data, alliance));
+      await writeData(data, alliance);
+      return res.status(200).json(publicView(data, auth));
     }
     if (body.action === "import") {
       const incoming = (Array.isArray(body.members) ? body.members : []).map(cleanMember).filter(Boolean).slice(0, 300);
@@ -139,18 +232,21 @@ export default async function handler(req, res) {
           if (i >= 0) alliance.members[i] = m; else if (alliance.members.length < 300) alliance.members.push(m);
         }
       }
-      return res.status(200).json(await writeData(data, alliance));
+      await writeData(data, alliance);
+      return res.status(200).json(publicView(data, auth));
     }
     if (body.action === "settings") {
       alliance.name = str(body.settings?.allianceName, 40) || alliance.name;
       alliance.server = str(body.settings?.server, 40);
       alliance.season = str(body.settings?.season, 40);
-      return res.status(200).json(await writeData(data));
+      await writeData(data);
+      return res.status(200).json(publicView(data, auth));
     }
     if (body.action === "clear") {
       alliance.members = [];
       alliance.history = [];
-      return res.status(200).json(await writeData(data, alliance));
+      await writeData(data, alliance);
+      return res.status(200).json(publicView(data, auth));
     }
     return res.status(400).json({ error: "未知操作" });
   } catch (e) {
