@@ -80,6 +80,10 @@ canvas{width:100%;height:170px;display:block}
 #lock .foot{text-align:center;margin-top:16px}
 #lock .foot button{background:none;border:0;color:#0b57d0;font-size:14px;cursor:pointer;padding:6px}
 #lock .note{text-align:center;color:#747775;font-size:12px;margin-top:10px;line-height:1.6}
+#lock .eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;padding:8px;cursor:pointer;color:#444746;display:flex;align-items:center}
+#lock .eye svg{width:22px;height:22px;fill:currentColor}
+#lock .field input#lockPw{padding-right:46px}
+#lock .field input#lockPw:focus{padding-right:45px}
 .seg button.on{background:var(--gold);color:#1a1206;font-weight:700}
 </style>
 </head>
@@ -96,7 +100,11 @@ canvas{width:100%;height:170px;display:block}
     <div class="field"><input id="lockName" placeholder="例如：笑傲江湖" autocomplete="organization"><label>同盟名字</label></div>
     <div class="field"><input id="lockServer" placeholder="例如：001" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4" autocomplete="off"><label>區服</label></div>
     <div class="field"><input id="lockSeason" placeholder="例如：S1"><label>賽季</label></div>
-    <div class="field"><input id="lockPw" type="password" placeholder="例如：123456" autocomplete="current-password"><label>密碼</label></div>
+    <div class="field"><input id="lockPw" type="password" placeholder="例如：123456" autocomplete="current-password"><label>密碼</label>
+    <button type="button" class="eye" id="togglePw" aria-label="顯示密碼" title="顯示／隱藏密碼">
+      <svg id="eyeOpen" viewBox="0 0 24 24"><path d="M12 4.5C7 4.5 2.7 7.6 1 12c1.7 4.4 6 7.5 11 7.5s9.3-3.1 11-7.5c-1.7-4.4-6-7.5-11-7.5zm0 12.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>
+      <svg id="eyeClosed" viewBox="0 0 24 24" style="display:none"><path d="M12 4.5C7 4.5 2.7 7.6 1 12c1.7 4.4 6 7.5 11 7.5s9.3-3.1 11-7.5c-1.7-4.4-6-7.5-11-7.5zm0 12.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/><path d="M3.5 3.5l17 17-1.4 1.4-17-17z"/></svg>
+    </button></div>
     <div id="lockErr"></div>
     <button id="lockBtn">登入</button>
     <div class="note" id="lockNote">各同盟資料互相保密，只能看到自己同盟的名稱和數據。</div>
@@ -312,6 +320,14 @@ async function doLogin(){
 }
 for(const id of["lockServer","newAllianceServer","s_server"])
   $(id).addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"").slice(0,4)});
+$("togglePw").onclick=()=>{
+  const inp=$("lockPw"),show=inp.type==="password";
+  inp.type=show?"text":"password";
+  $("eyeOpen").style.display=show?"none":"";
+  $("eyeClosed").style.display=show?"":"none";
+  $("togglePw").setAttribute("aria-label",show?"隱藏密碼":"顯示密碼");
+  inp.focus();
+};
 $("lockBtn").onclick=doLogin;
 for(const id of["lockName","lockServer","lockSeason","lockPw"])
   $(id).addEventListener("keydown",e=>{if(e.key==="Enter")doLogin()});
