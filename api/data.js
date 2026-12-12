@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 
 const BLOB_PATH = "sanzhan-live-stats/data.json";
 // Site admin login (name/server/season/password set by E); only the combined hash is stored.
-const SITE_ADMIN_HASH = "50234dae0ef5d6579fbf80f4ef8764873c3a894e1d969a578b907c2c49cef5fa";
+const SITE_ADMIN_HASH = "5a012477e46460bf5dbce22e43a067c0157fad65594f22a80d35925d5d9571e8";
 const ADMIN_HASH = SITE_ADMIN_HASH; // fallback signing secret only
 // Server-only secret for signing login tokens. Set in Vercel env; never in code.
 const AUTH_SECRET = process.env.AUTH_SECRET || ADMIN_HASH;
@@ -151,6 +151,7 @@ export default async function handler(req, res) {
       const name = str(body.name, 40), server = str(body.server, 40), season = str(body.season, 40);
       const pw = String(body.alliancePassword || "");
       if (!name || !server || !season) return res.status(400).json({ error: "請填寫同盟名字、區服和賽季" });
+      if (!/^\d{1,4}$/.test(server)) return res.status(400).json({ error: "區服只能輸入數字，最多四位數" });
       if (pw.length < 4) return res.status(400).json({ error: "請設定至少 4 位同盟密碼" });
       if (norm(name) === "admin") return res.status(400).json({ error: "此同盟名字已被保留" });
       if (data.alliances.length >= 20) return res.status(400).json({ error: "同盟數量已達上限 20" });
@@ -176,6 +177,9 @@ export default async function handler(req, res) {
       const password = String(body.password || "");
       if (!str(name, 40) || !str(server, 40) || !str(season, 40) || !password) {
         return res.status(400).json({ error: "請填寫同盟名字、區服、賽季和密碼" });
+      }
+      if (!/^\d{1,4}$/.test(str(server, 40))) {
+        return res.status(400).json({ error: "區服只能輸入數字，最多四位數" });
       }
       if (isSiteAdminLogin(name, server, season, password)) {
         return res.status(200).json({ token: makeToken("master"), ...publicView(data, { scope: "master" }) });
@@ -250,7 +254,11 @@ export default async function handler(req, res) {
     }
     if (body.action === "settings") {
       alliance.name = str(body.settings?.allianceName, 40) || alliance.name;
-      alliance.server = str(body.settings?.server, 40);
+      const newServer = str(body.settings?.server, 40);
+      if (newServer && !/^\d{1,4}$/.test(newServer)) {
+        return res.status(400).json({ error: "區服只能輸入數字，最多四位數" });
+      }
+      alliance.server = newServer;
       alliance.season = str(body.settings?.season, 40);
       await writeData(data);
       return res.status(200).json(publicView(data, auth));
