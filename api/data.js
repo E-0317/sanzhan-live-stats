@@ -2,8 +2,9 @@ import { put, list } from "@vercel/blob";
 import crypto from "node:crypto";
 
 const BLOB_PATH = "sanzhan-live-stats/data.json";
-// Master admin password (same one E set for the alliance law site); only its hash is stored.
-const ADMIN_HASH = "2dbf04f348e557bd67f6509a697e5b1e4d1cc4b98016f319331649e582a697f2";
+// Site admin login (name/server/season/password set by E); only the combined hash is stored.
+const SITE_ADMIN_HASH = "50234dae0ef5d6579fbf80f4ef8764873c3a894e1d969a578b907c2c49cef5fa";
+const ADMIN_HASH = SITE_ADMIN_HASH; // fallback signing secret only
 // Server-only secret for signing login tokens. Set in Vercel env; never in code.
 const AUTH_SECRET = process.env.AUTH_SECRET || ADMIN_HASH;
 
@@ -19,10 +20,13 @@ const emptyData = () => ({ alliances: [{ ...newAlliance(), id: "main" }], update
 const sha256 = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
 const alliancePwHash = (allianceId, password) => sha256(`sanzhan:${allianceId}:${password}`);
 
-function isMaster(password) {
-  if (!password) return false;
-  return crypto.timingSafeEqual(Buffer.from(sha256(password)), Buffer.from(ADMIN_HASH));
+function isSiteAdminLogin(name, server, season, password) {
+  const combined = [name, server, season, password].map((v) => String(v ?? "").trim()).join("|");
+  return crypto.timingSafeEqual(Buffer.from(sha256(combined)), Buffer.from(SITE_ADMIN_HASH));
 }
+const norm = (v) => String(v ?? "").trim().toLowerCase();
+const sameAllianceIdentity = (a, name, server, season) =>
+  norm(a.name) === norm(name) && norm(a.server) === norm(server) && norm(a.season) === norm(season);
 
 // --- login tokens (HMAC-signed, 7 days) ---
 function makeToken(scope, allianceId) {
@@ -142,18 +146,46 @@ export default async function handler(req, res) {
 
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
 
-    // Login: master password unlocks everything; an alliance password
-    // unlocks only that alliance (its name stays hidden until then).
+    // Create alliance (self-service from the login screen, or by site admin).
+    if (body.action === "createAlliance") {
+      const name = str(body.name, 40), server = str(body.server, 40), season = str(body.season, 40);
+      const pw = String(body.alliancePassword || "");
+      if (!name || !server || !season) return res.status(400).json({ error: "請填寫同盟名字、區服和賽季" });
+      if (pw.length < 4) return res.status(400).json({ error: "請設定至少 4 位同盟密碼" });
+      if (norm(name) === "admin") return res.status(400).json({ error: "此同盟名字已被保留" });
+      if (data.alliances.length >= 20) return res.status(400).json({ error: "同盟數量已達上限 20" });
+      if (data.alliances.some((a) => sameAllianceIdentity(a, name, server, season))) {
+        return res.status(400).json({ error: "此同盟已存在（名字＋區服＋賽季相同），請直接登入" });
+      }
+      const a = newAlliance(name, server, season);
+      a.passwordHash = alliancePwHash(a.id, pw);
+      data.alliances.push(a);
+      await writeData(data);
+      if (auth?.scope === "master") return res.status(200).json(publicView(data, auth));
+      return res.status(200).json({
+        token: makeToken("alliance", a.id),
+        ...publicView(data, { scope: "alliance", aid: a.id }),
+      });
+    }
+
+    // Login with alliance name + server + season + password.
+    // Site admin credentials unlock every alliance; an alliance's own
+    // credentials unlock only that alliance (others stay hidden).
     if (body.action === "login") {
+      const { name, server, season } = body;
       const password = String(body.password || "");
-      if (!password) return res.status(400).json({ error: "請輸入密碼" });
-      if (isMaster(password)) {
+      if (!str(name, 40) || !str(server, 40) || !str(season, 40) || !password) {
+        return res.status(400).json({ error: "請填寫同盟名字、區服、賽季和密碼" });
+      }
+      if (isSiteAdminLogin(name, server, season, password)) {
         return res.status(200).json({ token: makeToken("master"), ...publicView(data, { scope: "master" }) });
       }
-      const own = data.alliances.find(
-        (a) => a.passwordHash && a.passwordHash === alliancePwHash(a.id, password)
-      );
-      if (!own) return res.status(401).json({ error: "密碼錯誤，或該同盟尚未設定密碼" });
+      const own = data.alliances.find((a) => sameAllianceIdentity(a, name, server, season));
+      if (!own) return res.status(401).json({ error: "找不到此同盟，請檢查名字、區服和賽季，或先創建同盟" });
+      if (!own.passwordHash) return res.status(401).json({ error: "此同盟尚未設定密碼，請聯絡網站管理員" });
+      if (own.passwordHash !== alliancePwHash(own.id, password)) {
+        return res.status(401).json({ error: "密碼錯誤" });
+      }
       return res.status(200).json({
         token: makeToken("alliance", own.id),
         ...publicView(data, { scope: "alliance", aid: own.id }),
@@ -181,37 +213,18 @@ export default async function handler(req, res) {
       return res.status(200).json(publicView(data, auth));
     }
 
-    // Everything below needs the master admin password.
-    if (!isMaster(body.password)) return res.status(401).json({ error: "管理員密碼錯誤" });
+    // Below: alliance admins manage only their own alliance;
+    // the site admin (scope master) manages every alliance.
 
-    if (body.action === "createAlliance") {
-      if (data.alliances.length >= 20) return res.status(400).json({ error: "同盟數量已達上限 20" });
-      const name = str(body.name, 40);
-      if (!name) return res.status(400).json({ error: "請填寫同盟名稱" });
-      const pw = String(body.alliancePassword || "");
-      if (pw.length < 4) return res.status(400).json({ error: "請為新同盟設定至少 4 位密碼" });
-      if (isMaster(pw)) return res.status(400).json({ error: "同盟密碼不能與管理員密碼相同" });
-      const a = newAlliance(name, str(body.server, 40), str(body.season, 40));
-      if (data.alliances.some((x) => x.passwordHash === alliancePwHash(x.id, pw))) {
-        return res.status(400).json({ error: "此密碼已被其他同盟使用，請換一個" });
-      }
-      a.passwordHash = alliancePwHash(a.id, pw);
-      data.alliances.push(a);
-      await writeData(data);
-      return res.status(200).json(publicView(data, auth));
-    }
     if (body.action === "setAlliancePassword") {
       const pw = String(body.alliancePassword || "");
       if (pw.length < 4) return res.status(400).json({ error: "同盟密碼至少 4 位" });
-      if (isMaster(pw)) return res.status(400).json({ error: "同盟密碼不能與管理員密碼相同" });
-      if (data.alliances.some((x) => x.id !== alliance.id && x.passwordHash === alliancePwHash(x.id, pw))) {
-        return res.status(400).json({ error: "此密碼已被其他同盟使用，請換一個" });
-      }
       alliance.passwordHash = alliancePwHash(alliance.id, pw);
       await writeData(data);
       return res.status(200).json(publicView(data, auth));
     }
     if (body.action === "deleteAlliance") {
+      if (!isMasterAuth) return res.status(403).json({ error: "只有網站管理員可以刪除同盟" });
       if (data.alliances.length <= 1) return res.status(400).json({ error: "至少要保留一個同盟" });
       data.alliances = data.alliances.filter((a) => a.id !== alliance.id);
       await writeData(data);
