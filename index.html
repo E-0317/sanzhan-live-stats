@@ -60,25 +60,47 @@ canvas{width:100%;height:170px;display:block}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 2px}
 .chips button{flex:1;min-width:96px;background:var(--card);color:var(--text);border:1px solid var(--line);font-weight:400;padding:9px 8px}
 .chips button.on{background:var(--gold);color:#1a1206;font-weight:700;border-color:var(--gold)}
-#lock{position:fixed;inset:0;background:var(--bg);z-index:100;display:flex;align-items:center;justify-content:center;padding:20px}
-#lock .box{width:100%;max-width:380px;background:var(--card);border:1px solid var(--gold);border-radius:18px;padding:28px 22px;text-align:center}
-#lock h1{font-size:23px}
-#lock input{text-align:center;font-size:17px;margin:14px 0 10px}
-#lockErr{color:#e07a6a;font-size:13px;min-height:20px}
+#lock{position:fixed;inset:0;background:#f0f4f9;z-index:100;display:flex;align-items:center;justify-content:center;padding:16px;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}
+#lock .box{width:100%;max-width:420px;background:#fff;border-radius:28px;padding:36px 36px 28px;box-shadow:0 1px 3px rgba(0,0,0,.12),0 8px 28px rgba(0,0,0,.10);color:#1f1f1f}
+#lock .logo{font-size:26px;font-weight:700;letter-spacing:1px;text-align:center}
+#lock .logo span{color:#b06000}
+#lock h1{font-size:24px;font-weight:400;color:#1f1f1f;text-align:center;margin:14px 0 6px;letter-spacing:0}
+#lock .subtitle{text-align:center;color:#444746;font-size:14px;margin-bottom:22px}
+#lock .tabs{display:flex;background:#e9eef6;border-radius:24px;padding:4px;margin-bottom:20px}
+#lock .tabs button{flex:1;background:transparent;color:#444746;border:0;border-radius:20px;padding:9px 0;font-size:15px;font-weight:500;cursor:pointer}
+#lock .tabs button.on{background:#fff;color:#0b57d0;box-shadow:0 1px 4px rgba(0,0,0,.18);font-weight:700}
+#lock .field{position:relative;margin-bottom:16px}
+#lock .field input{width:100%;background:#fff;border:1px solid #747775;border-radius:4px;padding:14px 15px;font-size:16px;color:#1f1f1f;outline:none;margin:0;text-align:left}
+#lock .field input:focus{border:2px solid #0b57d0;padding:13px 14px}
+#lock .field label{position:absolute;left:12px;top:-8px;background:#fff;padding:0 5px;font-size:12px;color:#444746;margin:0}
+#lock .field input:focus + label{color:#0b57d0}
+#lockBtn{width:100%;background:#0b57d0;color:#fff;border:0;border-radius:24px;padding:12px 0;font-size:15px;font-weight:600;cursor:pointer}
+#lockBtn:active{background:#0842a0}
+#lockErr{color:#b3261e;font-size:13px;min-height:20px;text-align:center;margin-bottom:6px}
+#lock .foot{text-align:center;margin-top:16px}
+#lock .foot button{background:none;border:0;color:#0b57d0;font-size:14px;cursor:pointer;padding:6px}
+#lock .note{text-align:center;color:#747775;font-size:12px;margin-top:10px;line-height:1.6}
 .seg button.on{background:var(--gold);color:#1a1206;font-weight:700}
 </style>
 </head>
 <body>
 <div id="lock">
   <div class="box">
-    <div class="sub">三國誌戰略版</div>
-    <h1>同盟即時數據</h1>
-    <p class="hint" style="margin-top:10px">各同盟資料互相保密。<br>請輸入你所屬同盟的密碼進入。</p>
-    <input id="lockPw" type="password" placeholder="同盟密碼" autocomplete="current-password">
+    <div class="logo">三國誌<span>戰略版</span></div>
+    <h1 id="lockTitle">登入同盟</h1>
+    <div class="subtitle" id="lockSubtitle">輸入同盟資料和密碼，進入你同盟的數據</div>
+    <div class="tabs">
+      <button id="tabLogin" class="on">登入同盟</button>
+      <button id="tabCreate">創建同盟</button>
+    </div>
+    <div class="field"><input id="lockName" placeholder="例如：鯊家軍" autocomplete="organization"><label>同盟名字</label></div>
+    <div class="field"><input id="lockServer" placeholder="例如：699" inputmode="numeric"><label>區服</label></div>
+    <div class="field"><input id="lockSeason" placeholder="例如：S1"><label>賽季</label></div>
+    <div class="field"><input id="lockPw" type="password" placeholder="同盟密碼" autocomplete="current-password"><label>密碼</label></div>
     <div id="lockErr"></div>
-    <button id="lockBtn" style="width:100%">進入</button>
-    <p class="hint" style="margin-top:14px">管理員請輸入管理員密碼，可查看全部同盟。</p>
-    <button class="ghost small" id="lockDemo">預覽示範數據</button>
+    <button id="lockBtn">登入</button>
+    <div class="note" id="lockNote">各同盟資料互相保密，只能看到自己同盟的名稱和數據。</div>
+    <div class="foot"><button id="lockDemo">預覽示範數據</button></div>
   </div>
 </div>
 <div class="wrap">
@@ -161,10 +183,10 @@ canvas{width:100%;height:170px;display:block}
 
 <h2 id="admin">管理員</h2><div id="adminSection">
 <div class="card">
-  <label>管理員密碼（匯入、刪除、設定時需要）</label>
-  <input id="adminPw" type="password" placeholder="輸入管理員密碼">
+  <p class="hint" id="adminRoleNote" style="margin-top:0"></p>
+  <input id="adminPw" type="hidden">
   <hr style="border-color:var(--line);margin:16px 0">
-  <b>多盟管理</b>
+  <div id="multiAdmin"><b>多盟管理（網站管理員）</b>
   <div style="margin-top:10px"><label>管理操作對象（匯入、刪除、清空、設定套用到此同盟）</label><select id="adminAlliance"></select></div>
   <div class="grid" style="margin-top:10px">
     <div><label>新同盟名稱</label><input id="newAllianceName" placeholder="例如：敵盟／分盟"></div>
@@ -173,12 +195,13 @@ canvas{width:100%;height:170px;display:block}
     <div><label>新同盟密碼 *（該盟成員用此密碼進入）</label><input id="newAlliancePw" type="text" placeholder="至少 4 位，各盟不同"></div>
     <div style="align-self:end"><button id="createAlliance" style="width:100%">新增同盟</button></div>
   </div>
+  </div>
   <div class="row" style="margin-top:10px">
     <div style="flex:2;min-width:160px"><input id="setAlliancePw" type="text" placeholder="為所選同盟設定／更改密碼（至少 4 位）"></div>
     <button class="ghost" id="saveAlliancePw">設定同盟密碼</button>
     <button class="danger ghost" id="deleteAlliance">刪除上方所選同盟</button>
   </div>
-  <p class="hint">管理操作對象下拉選單中，標示「（未設密碼）」的同盟，成員暫時無法進入，請先為其設定密碼，再把密碼告訴該盟成員。</p>
+  <p class="hint">設定／更改同盟密碼後，成員需用新密碼登入；網站管理員可為任何同盟設定，同盟管理員只能更改自己同盟的密碼。</p>
   <p class="hint">批量匯入方法一（電腦檔案）：選擇 CSV、TSV、TXT 或 Excel（.xlsx／.xls）檔案，內容會自動填入下方，檢查後再按「匯入並合併」或「匯入並取代全部」。也可以把檔案直接拖放到下方文字框。</p>
   <div class="row">
     <button class="ghost" id="pickFile" style="flex:1">📁 從電腦選擇檔案匯入</button>
@@ -251,22 +274,44 @@ function showLock(msg){
   $("lock").style.display="flex";
   if(msg)$("lockErr").textContent=msg;
 }
+let lockMode="login";
+function setLockMode(mode){
+  lockMode=mode;
+  $("tabLogin").classList.toggle("on",mode==="login");
+  $("tabCreate").classList.toggle("on",mode==="create");
+  $("lockTitle").textContent=mode==="login"?"登入同盟":"創建同盟";
+  $("lockSubtitle").textContent=mode==="login"?"輸入同盟資料和密碼，進入你同盟的數據":"填寫同盟資料並設定密碼，創建後即時進入";
+  $("lockBtn").textContent=mode==="login"?"登入":"創建並進入";
+  $("lockNote").textContent=mode==="login"
+    ?"各同盟資料互相保密，只能看到自己同盟的名稱和數據。"
+    :"密碼是全盟成員進入的憑證（至少 4 位），請妥善保管並只告訴本盟成員。";
+  $("lockErr").textContent="";
+}
+$("tabLogin").onclick=()=>setLockMode("login");
+$("tabCreate").onclick=()=>setLockMode("create");
 async function doLogin(){
-  const pw=$("lockPw").value;
-  if(!pw){$("lockErr").textContent="請輸入密碼";return}
+  const name=$("lockName").value.trim(),server=$("lockServer").value.trim(),
+        season=$("lockSeason").value.trim(),pw=$("lockPw").value;
+  if(!name||!server||!season||!pw){$("lockErr").textContent="請填寫同盟名字、區服、賽季和密碼";return}
   $("lockBtn").disabled=true;$("lockErr").textContent="";
   try{
-    const d=await api({action:"login",password:pw});
+    const d=lockMode==="create"
+      ? await api({action:"createAlliance",name,server,season,alliancePassword:pw})
+      : await api({action:"login",name,server,season,password:pw});
     token=d.token;scope=d.scope;
     sessionStorage.setItem("sanzhan-token",token);sessionStorage.setItem("sanzhan-scope",scope);
     DATA=d;$("lockPw").value="";$("lock").style.display="none";
     if(scope!=="master"&&DATA.alliances[0])selectedId=DATA.alliances[0].id;
-    render();toast(scope==="master"?"管理員模式：可查看全部同盟":"歡迎進入 "+(DATA.alliances[0]||{}).name);
+    else selectedId="all";
+    render();
+    toast(scope==="master"?"網站管理員模式：可查看全部同盟":
+      (lockMode==="create"?"同盟已創建，歡迎進入 ":"歡迎進入 ")+(DATA.alliances[0]||{}).name);
   }catch(e){$("lockErr").textContent=e.message}
   finally{$("lockBtn").disabled=false}
 }
 $("lockBtn").onclick=doLogin;
-$("lockPw").addEventListener("keydown",e=>{if(e.key==="Enter")doLogin()});
+for(const id of["lockName","lockServer","lockSeason","lockPw"])
+  $(id).addEventListener("keydown",e=>{if(e.key==="Enter")doLogin()});
 $("logoutBtn").onclick=()=>{showLock("");toast("已登出")};
 $("lockDemo").onclick=()=>{$("lock").style.display="none";$("demoBtn").click()};
 async function refresh(){
@@ -284,9 +329,14 @@ function bars(el,rows,cls){
 }
 function render(){
   const isMaster=scope==="master"||demo;
-  $("adminSection").style.display=isMaster?"":"none";
-  $("navAdmin").style.display=isMaster?"":"none";
-  document.querySelector("#admin").style.display=isMaster?"":"none";
+  $("adminSection").style.display="";
+  $("navAdmin").style.display="";
+  document.querySelector("#admin").style.display="";
+  $("multiAdmin").style.display=isMaster?"":"none";
+  $("deleteAlliance").style.display=isMaster?"":"none";
+  $("adminRoleNote").textContent=isMaster
+    ?"網站管理員模式：可查看和管理全部同盟。"
+    :"同盟管理員模式：只能管理自己同盟，看不到其他同盟。";
   if(!isMaster&&alliances()[0])selectedId=alliances()[0].id;
   if(selectedId!=="all"&&!selAlliance())selectedId="all";
   const ms=viewMembers(),t=totals(ms),n=ms.length,sel=selAlliance();
@@ -336,7 +386,7 @@ function renderMembers(){
   const q=$("search").value.trim(),g=$("groupFilter").value,sort=$("sortBy").value;
   let ms=viewMembers().filter(m=>(!q||m.name.includes(q))&&(!g||(m.group||"未分團")===g));
   ms.sort((a,b)=>sort==="updatedAt"?new Date(b.updatedAt||0)-new Date(a.updatedAt||0):(b[sort]||0)-(a[sort]||0));
-  const admin=!!$("adminPw").value;
+  const admin=true;
   $("memberList").innerHTML=ms.length?ms.map((m,i)=>`
     <div class="member" data-name="${esc(m.name)}" data-aid="${m._aid}">
       <div style="display:flex;gap:6px;min-width:0"><span class="rank">${i+1}</span>
