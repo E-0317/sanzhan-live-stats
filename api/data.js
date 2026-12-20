@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 
 const BLOB_PATH = "sanzhan-live-stats/data.json";
 // Site admin login (name/server/season/password set by E); only the combined hash is stored.
-const SITE_ADMIN_HASH = "5a012477e46460bf5dbce22e43a067c0157fad65594f22a80d35925d5d9571e8";
+const SITE_ADMIN_HASH = "d3c260d31e1a8f6c9eb2b17ca3942138b69b80dcfc35030e5f80ed972ca69a80";
 const ADMIN_HASH = SITE_ADMIN_HASH; // fallback signing secret only
 // Server-only secret for signing login tokens. Set in Vercel env; never in code.
 const AUTH_SECRET = process.env.AUTH_SECRET || ADMIN_HASH;
