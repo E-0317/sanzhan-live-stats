@@ -21,7 +21,12 @@ const sha256 = (s) => crypto.createHash("sha256").update(String(s)).digest("hex"
 const alliancePwHash = (allianceId, password) => sha256(`sanzhan:${allianceId}:${password}`);
 
 function isSiteAdminLogin(name, server, season, password) {
-  const combined = [name, server, season, password].map((v) => String(v ?? "").trim()).join("|");
+  const combined = [
+    String(name ?? "").trim().toUpperCase(),
+    String(server ?? "").trim().padStart(4, "0"),
+    String(season ?? "").trim().toUpperCase(),
+    String(password ?? "").trim(),
+  ].join("|");
   return crypto.timingSafeEqual(Buffer.from(sha256(combined)), Buffer.from(SITE_ADMIN_HASH));
 }
 const norm = (v) => String(v ?? "").trim().toLowerCase();
