@@ -14,6 +14,7 @@ const newAlliance = (name = "同盟數據中心", server = "", season = "") => (
   passwordHash: null,
   members: [],
   history: [],
+  activity: [],
 });
 const emptyData = () => ({ alliances: [{ ...newAlliance(), id: "main" }], updatedAt: null });
 
@@ -70,6 +71,7 @@ async function readData() {
   a.id = "main";
   a.members = Array.isArray(data.members) ? data.members : [];
   a.history = Array.isArray(data.history) ? data.history : [];
+  a.activity = Array.isArray(data.activity) ? data.activity : [];
   return { alliances: [a], updatedAt: data.updatedAt || null };
 }
 
@@ -78,7 +80,7 @@ function publicView(data, auth) {
   const clean = (a) => ({
     id: a.id, name: a.name, server: a.server, season: a.season,
     hasPassword: !!a.passwordHash,
-    members: a.members || [], history: a.history || [],
+    members: a.members || [], history: a.history || [], activity: a.activity || [],
   });
   if (auth?.scope === "master") {
     return { scope: "master", alliances: data.alliances.map(clean), updatedAt: data.updatedAt };
@@ -120,6 +122,15 @@ const num = (v) => {
 };
 const str = (v, max) => String(v ?? "").trim().slice(0, max);
 
+const cleanStatus = (v) => {
+  const s = String(v ?? "").trim().toUpperCase();
+  if (["Y", "YES", "有", "已出席", "已交", "已起營"].includes(s)) return "Y";
+  if (["N", "NO", "未有", "沒有", "未出席", "未交", "未起營"].includes(s)) return "N";
+  if (["N/A", "NA", "豁免"].includes(s)) return "N/A";
+  if (s === "請假") return "請假";
+  return "";
+};
+
 function cleanMember(m) {
   const name = str(m?.name, 40);
   if (!name) return null;
@@ -132,9 +143,76 @@ function cleanMember(m) {
     siege: num(m.siege),
     flips: num(m.flips),
     city: Math.min(num(m.city), 30),
+    // Monitoring-panel statuses: attendance / battle report / camp.
+    attendance: cleanStatus(m.attendance),
+    report: cleanStatus(m.report),
+    camp: cleanStatus(m.camp),
     note: str(m.note, 80),
     updatedAt: new Date().toISOString(),
   };
+}
+
+// --- ally monitoring: per-member snapshots + recent-change log ---
+// Data only ever comes from member entry / admin import (the game has no
+// public alliance API), so snapshots are taken on each save or import.
+const snapshotOf = (m, t) => ({
+  t: t || m.updatedAt || new Date().toISOString(),
+  power: m.power || 0, merit: m.merit || 0, contribution: m.contribution || 0,
+  siege: m.siege || 0, flips: m.flips || 0,
+});
+
+function withHistory(member, old) {
+  const history = Array.isArray(old?.history) ? old.history.slice(-60) : [];
+  // Members recorded before the monitoring panel have no snapshots yet:
+  // seed a baseline from their previous values so the first new update
+  // already shows a change.
+  if (old && !history.length) history.push(snapshotOf(old, old.updatedAt));
+  const point = snapshotOf(member);
+  const last = history[history.length - 1];
+  if (last && Date.now() - new Date(last.t).getTime() < 5 * 60000) {
+    history[history.length - 1] = point;
+  } else {
+    history.push(point);
+  }
+  member.history = history.slice(-60);
+  return member;
+}
+
+function logActivity(alliance, entry) {
+  if (!Array.isArray(alliance.activity)) alliance.activity = [];
+  alliance.activity.push({ t: new Date().toISOString(), ...entry });
+  alliance.activity = alliance.activity.slice(-200);
+}
+
+const TRACKED = ["group", "power", "merit", "contribution", "siege", "flips", "city", "attendance", "report", "camp", "note"];
+function applyMember(alliance, incoming, source) {
+  const i = alliance.members.findIndex((m) => m.name === incoming.name);
+  const old = i >= 0 ? alliance.members[i] : null;
+  // Roster imports often omit the monitoring columns; a blank there must
+  // not wipe statuses an admin already recorded. (Entry-form saves may
+  // still clear a status deliberately by choosing 未填.)
+  if (source === "import" && old) {
+    for (const k of ["attendance", "report", "camp", "note"]) {
+      if (!incoming[k] && old[k]) incoming[k] = old[k];
+    }
+  }
+  const member = withHistory(incoming, old);
+  if (i >= 0) alliance.members[i] = member;
+  else alliance.members.push(member);
+  const changed = !old || TRACKED.some((k) => (old[k] ?? "") !== (member[k] ?? ""));
+  if (source === "upsert" || changed) {
+    logActivity(alliance, {
+      name: member.name,
+      type: old ? "update" : "join",
+      detail: old
+        ? (changed ? "數據已更新" : "重新儲存（數值未變）")
+        : "新增成員數據",
+      powerDelta: old ? member.power - (old.power || 0) : null,
+      meritDelta: old ? member.merit - (old.merit || 0) : null,
+      contributionDelta: old ? member.contribution - (old.contribution || 0) : null,
+    });
+  }
+  return changed;
 }
 
 export default async function handler(req, res) {
@@ -212,12 +290,11 @@ export default async function handler(req, res) {
     if (body.action === "upsert") {
       const member = cleanMember(body.member);
       if (!member) return res.status(400).json({ error: "請填寫玩家名稱" });
-      const i = alliance.members.findIndex((m) => m.name === member.name);
-      if (i >= 0) alliance.members[i] = member;
-      else {
-        if (alliance.members.length >= 300) return res.status(400).json({ error: "此同盟成員已達上限 300" });
-        alliance.members.push(member);
+      const exists = alliance.members.some((m) => m.name === member.name);
+      if (!exists && alliance.members.length >= 300) {
+        return res.status(400).json({ error: "此同盟成員已達上限 300" });
       }
+      applyMember(alliance, member, "upsert");
       await writeData(data, alliance);
       return res.status(200).json(publicView(data, auth));
     }
@@ -240,20 +317,36 @@ export default async function handler(req, res) {
       return res.status(200).json(publicView(data, auth));
     }
     if (body.action === "delete") {
-      alliance.members = alliance.members.filter((m) => m.name !== str(body.name, 40));
+      const target = str(body.name, 40);
+      const existed = alliance.members.some((m) => m.name === target);
+      alliance.members = alliance.members.filter((m) => m.name !== target);
+      if (existed) logActivity(alliance, { name: target, type: "delete", detail: "成員數據已刪除" });
       await writeData(data, alliance);
       return res.status(200).json(publicView(data, auth));
     }
     if (body.action === "import") {
       const incoming = (Array.isArray(body.members) ? body.members : []).map(cleanMember).filter(Boolean).slice(0, 300);
       if (!incoming.length) return res.status(400).json({ error: "沒有可匯入的數據" });
-      if (body.mode === "replace") alliance.members = incoming;
-      else {
+      if (body.mode === "replace") {
+        // Keep each returning member's snapshot history across a replace
+        // import, so change alerts survive the admin's daily re-import.
+        const oldByName = new Map(alliance.members.map((m) => [m.name, m]));
+        alliance.members = [];
         for (const m of incoming) {
-          const i = alliance.members.findIndex((x) => x.name === m.name);
-          if (i >= 0) alliance.members[i] = m; else if (alliance.members.length < 300) alliance.members.push(m);
+          const old = oldByName.get(m.name);
+          if (old) alliance.members.push(old);
+          applyMember(alliance, m, "import");
+        }
+      } else {
+        for (const m of incoming) {
+          const exists = alliance.members.some((x) => x.name === m.name);
+          if (exists || alliance.members.length < 300) applyMember(alliance, m, "import");
         }
       }
+      logActivity(alliance, {
+        name: "管理員匯入", type: "import",
+        detail: (body.mode === "replace" ? "匯入並取代全部" : "匯入並合併") + "，共 " + incoming.length + " 人",
+      });
       await writeData(data, alliance);
       return res.status(200).json(publicView(data, auth));
     }
@@ -271,6 +364,8 @@ export default async function handler(req, res) {
     if (body.action === "clear") {
       alliance.members = [];
       alliance.history = [];
+      alliance.activity = [];
+      logActivity(alliance, { name: "管理員", type: "clear", detail: "已清空同盟數據" });
       await writeData(data, alliance);
       return res.status(200).json(publicView(data, auth));
     }
