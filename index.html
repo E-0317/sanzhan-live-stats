@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>三國誌戰略版｜同盟即時數據</title>
-<meta name="description" content="三國誌戰略版同盟即時數據統計：勢力值、功勳、貢獻、攻城、翻地、團別比較與排行榜。">
+<meta name="description" content="三國誌戰略版同盟即時數據與盟友監控面板：出席、戰報、起營、勢力值、功勳、貢獻、攻城、翻地、變化警示與排行榜。">
 <style>
 :root{--bg:#14100c;--card:#211a13;--card2:#2a2117;--line:#3d2f1f;--text:#f3e9d7;--muted:#b8a888;--gold:#d9a441;--red:#c0392b;--green:#3fa46a;--blue:#4a7fb5}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
@@ -18,7 +18,7 @@ h1{margin:0;font-size:26px;letter-spacing:2px;color:var(--gold)}
 .dot.off{background:var(--red);animation:none}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
 nav{position:sticky;top:0;z-index:10;display:flex;gap:6px;padding:10px 0;background:var(--bg)}
-nav a{flex:1;text-align:center;padding:8px 0;border:1px solid var(--line);border-radius:10px;color:var(--text);text-decoration:none;background:var(--card);font-size:14px}
+nav a{flex:1;text-align:center;padding:8px 0;border:1px solid var(--line);border-radius:10px;color:var(--text);text-decoration:none;background:var(--card);font-size:13px}
 h2{font-size:18px;margin:26px 0 10px;color:var(--gold);letter-spacing:1px}
 .kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 @media(min-width:700px){.kpis{grid-template-columns:repeat(4,1fr)}}
@@ -85,6 +85,17 @@ canvas{width:100%;height:170px;display:block}
 #lock .field input#lockPw{padding-right:46px}
 #lock .field input#lockPw:focus{padding-right:45px}
 .seg button.on{background:var(--gold);color:#1a1206;font-weight:700}
+.tag.bad{background:#4a1f18;border-color:#7a3527;color:#f0b3a6}
+.tag.warn{background:#4a3a14;border-color:#7a5f22;color:#f0d9a0}
+.tag.good{background:#1d3d2a;border-color:#2f6b47;color:#a9dfc0}
+.tag.grey{background:var(--card2);color:var(--muted)}
+.delta{font-variant-numeric:tabular-nums}
+.delta.up{color:#5fc98c}.delta.down{color:#ef8a76}.delta.flat{color:var(--muted)}
+.monitor-kpis .value{font-size:22px}
+#monitorFilter button{min-width:82px}
+.activity-row{display:flex;justify-content:space-between;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:13px}
+.activity-row:last-child{border-bottom:0}
+.activity-time{color:var(--muted);white-space:nowrap;font-size:12px}
 </style>
 </head>
 <body>
@@ -114,13 +125,43 @@ canvas{width:100%;height:170px;display:block}
 <div class="wrap">
 <header>
   <h1 id="allianceName">同盟數據中心</h1>
-  <div class="sub">三國誌戰略版 · 即時統計<span id="serverInfo"></span></div>
+  <div class="sub">三國誌戰略版 · 即時統計與盟友監控<span id="serverInfo"></span></div>
   <div class="live"><span class="dot" id="liveDot"></span><span id="liveText">連線中…</span><button class="ghost small" id="logoutBtn" style="margin-left:8px">登出</button></div>
   <div class="chips" id="allianceChips"></div>
 </header>
 <nav>
-  <a href="#overview">總覽</a><a href="#rank">排行榜</a><a href="#members">成員</a><a href="#entry">錄入</a><a href="#admin" id="navAdmin">管理</a>
+  <a href="#monitor">監控</a><a href="#overview">總覽</a><a href="#rank">排行榜</a><a href="#members">成員</a><a href="#entry">錄入</a><a href="#admin" id="navAdmin">管理</a>
 </nav>
+
+<h2 id="monitor">盟友監控面板</h2>
+<div class="card">
+  <p class="hint" style="margin-top:0">根據成員錄入及管理員匯入的數據自動分析，並非遊戲內即時上線狀態；每 5 秒自動同步。點選任何一位盟友，可把其數據填回錄入表格跟進修改。</p>
+  <div class="kpis monitor-kpis" id="monitorKpis"></div>
+  <p class="hint" id="monitorCoverage"></p>
+  <div class="row">
+    <div style="flex:1;min-width:150px"><label>「耐未更新」門檻</label>
+      <select id="staleDays">
+        <option value="1">超過 1 日未更新</option>
+        <option value="3" selected>超過 3 日未更新</option>
+        <option value="7">超過 7 日未更新</option>
+      </select>
+    </div>
+  </div>
+  <div class="chips" id="monitorFilter">
+    <button data-f="all" class="on">全部警示</button>
+    <button data-f="absent">未出席</button>
+    <button data-f="report">未交戰報</button>
+    <button data-f="camp">未起營</button>
+    <button data-f="stale">耐未更新</button>
+    <button data-f="drop">勢力下跌</button>
+    <button data-f="stagnant">功勳貢獻停滯</button>
+  </div>
+  <div id="alertList"></div>
+</div>
+<div class="card">
+  <b>最近變動</b> <span class="hint">（成員儲存／管理員匯入後即時記錄）</span>
+  <div id="activityList"></div>
+</div>
 
 <h2 id="overview">同盟總覽</h2>
 <div class="kpis" id="kpis"></div>
@@ -181,6 +222,15 @@ canvas{width:100%;height:170px;display:block}
     <div><label>攻城值</label><input id="f_siege" type="number" inputmode="numeric" min="0"></div>
     <div><label>翻地數</label><input id="f_flips" type="number" inputmode="numeric" min="0"></div>
     <div><label>主城等級</label><input id="f_city" type="number" inputmode="numeric" min="0" max="30"></div>
+    <div><label>是否參與（出席）</label><select id="f_attendance">
+      <option value="">未填</option><option value="Y">Y（有出席）</option><option value="N">N（未出席）</option><option value="N/A">N/A（豁免）</option><option value="請假">請假</option>
+    </select></div>
+    <div><label>是否發送戰報</label><select id="f_report">
+      <option value="">未填</option><option value="Y">Y（已發送）</option><option value="N">N（未發送）</option><option value="N/A">N/A（豁免）</option><option value="請假">請假</option>
+    </select></div>
+    <div><label>是否起營</label><select id="f_camp">
+      <option value="">未填</option><option value="Y">Y（已起營）</option><option value="N">N（未起營）</option><option value="N/A">N/A（豁免）</option><option value="請假">請假</option>
+    </select></div>
   </div>
   <div style="margin-top:10px"><label>備註（選填）</label><input id="f_note" placeholder="例如：主力隊伍、常上線時間"></div>
   <div class="row" style="margin-top:14px">
@@ -216,8 +266,8 @@ canvas{width:100%;height:170px;display:block}
     <input type="file" id="importFile" accept=".csv,.tsv,.txt,.xlsx,.xls" style="display:none">
   </div>
   <p class="hint" id="fileStatus"></p>
-  <p class="hint">方法二（貼上）：從試算表複製貼上，每行一位成員，欄位順序為「名稱、團、勢力值、功勳、貢獻、攻城值、翻地、主城等級」，可用 Tab 或逗號分隔；第一行是標題也可以，欄位順序不同亦可自動對應。</p>
-  <textarea id="importText" placeholder="名稱	團	勢力值	功勳	貢獻	攻城值	翻地	主城等級&#10;曹操	一團	25000	180000	3200	45000	120	10"></textarea>
+  <p class="hint">方法二（貼上）：從試算表複製貼上，每行一位成員，欄位順序為「名稱、團、勢力值、功勳、貢獻、攻城值、翻地、主城等級」，可用 Tab 或逗號分隔；第一行是標題也可以，欄位順序不同亦可自動對應。監控欄位「是否參與、是否發送戰報、是否起營」可一併匯入，填 Y／N／N/A／請假。</p>
+  <textarea id="importText" placeholder="名稱	團	勢力值	功勳	貢獻	攻城值	翻地	主城等級	是否參與	是否發送戰報	是否起營&#10;曹操	一團	25000	180000	3200	45000	120	10	Y	Y	Y"></textarea>
   <div class="row" style="margin-top:10px">
     <button id="importMerge">匯入並合併</button>
     <button class="ghost" id="importReplace">匯入並取代全部</button>
@@ -237,7 +287,7 @@ canvas{width:100%;height:170px;display:block}
   <p class="hint">點選成員列表中的任何一位，可把其數據填回上方表格修改；管理員輸入密碼後，成員列右側會出現刪除按鈕。</p>
 </div>
 </div>
-<p class="hint" style="text-align:center">數據由成員錄入／管理員匯入，網站每 5 秒自動同步最新統計。</p>
+<p class="hint" style="text-align:center">數據由成員錄入／管理員匯入，網站每 5 秒自動同步最新統計與監控警示。</p>
 </div>
 <div class="toast" id="toast"></div>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
@@ -247,7 +297,7 @@ const fmt=n=>Number(n||0).toLocaleString("zh-Hant");
 const short=n=>n>=100000000?(n/100000000).toFixed(2)+"億":n>=10000?(n/10000).toFixed(1)+"萬":fmt(n);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let DATA={alliances:[],updatedAt:null};
-let demo=false, groupMetric="power", rankMetric="power", lastSync=null;
+let demo=false, groupMetric="power", rankMetric="power", lastSync=null, monitorFilter="all";
 let selectedId=localStorage.getItem("sanzhan-alliance")||"all";
 let token=sessionStorage.getItem("sanzhan-token")||"";
 let scope=sessionStorage.getItem("sanzhan-scope")||"";
@@ -257,7 +307,7 @@ const viewAlliances=()=>selectedId==="all"?alliances():(selAlliance()?[selAllian
 const viewMembers=()=>viewAlliances().flatMap(a=>(a.members||[]).map(m=>({...m,_aid:a.id,_aname:a.name})));
 const adminAllianceId=()=>$("adminAlliance").value||(alliances()[0]||{}).id;
 
-const demoMembers=arr=>arr.map(a=>({name:a[0],group:a[1],power:a[2],merit:a[3],contribution:a[4],siege:a[5],flips:a[6],city:a[7],note:"",updatedAt:new Date().toISOString()}));
+const demoMembers=arr=>arr.map(a=>({name:a[0],group:a[1],power:a[2],merit:a[3],contribution:a[4],siege:a[5],flips:a[6],city:a[7],attendance:"",report:"",camp:"",note:"",history:[],updatedAt:new Date().toISOString()}));
 const demoHistory=(base,step)=>Array.from({length:14},(_,i)=>({t:new Date(Date.now()-(13-i)*864e5).toISOString(),members:5,power:base+i*step,merit:base*5+i*step*8,contribution:12000+i*200}));
 const DEMO={updatedAt:new Date().toISOString(),alliances:[
  {id:"demo1",name:"示範一盟",server:"S0000",season:"示範",history:demoHistory(120000,2600),
@@ -265,6 +315,28 @@ const DEMO={updatedAt:new Date().toISOString(),alliances:[
  {id:"demo2",name:"示範二盟",server:"S0000",season:"示範",history:demoHistory(95000,2100),
   members:demoMembers([["周瑜","三團",23900,158000,2900,39000,104,9],["司馬懿","三團",23100,149000,2750,36000,98,9],["趙雲","二團",21900,136000,2500,32000,86,9],["關羽","一團",21400,131000,2400,31000,82,9]])}
 ]};
+// Demo monitoring data: statuses, stale updates and change snapshots.
+(function(){
+  const day=864e5, snap=(m,daysAgo,power,merit,contribution)=>({t:new Date(Date.now()-daysAgo*day).toISOString(),power,merit,contribution,siege:m.siege,flips:m.flips});
+  const set=(m,attendance,report,camp,staleDays,prev)=>{
+    m.attendance=attendance;m.report=report;m.camp=camp;
+    m.updatedAt=new Date(Date.now()-staleDays*day).toISOString();
+    if(prev)m.history=[snap(m,staleDays+2,...prev),snap(m,staleDays,m.power,m.merit,m.contribution)];
+  };
+  const [a,b]=DEMO.alliances;
+  set(a.members[0],"Y","Y","Y",0,[27900,204000,3480]);
+  set(a.members[1],"Y","N","Y",0,[25800,184000,3240]);
+  set(a.members[2],"N","N","N",5,[26800,174000,3080]);
+  set(a.members[3],"Y","Y","N",2,[24600,169000,3050]);
+  set(a.members[4],"請假","N/A","請假",8,[22400,142000,2580]);
+  set(b.members[0],"Y","Y","Y",1,[23500,154000,2840]);
+  set(b.members[1],"Y","N","N",4,[23300,148000,2730]);
+  set(b.members[2],"N","Y","Y",0,[21600,133000,2450]);
+  set(b.members[3],"Y","Y","Y",6,[21200,130000,2380]);
+  const act=(name,detail,hoursAgo,powerDelta,meritDelta,contributionDelta)=>({t:new Date(Date.now()-hoursAgo*36e5).toISOString(),name,type:"update",detail,powerDelta,meritDelta,contributionDelta});
+  a.activity=[act("劉備","數據已更新",3,300,4000,60),act("曹操","數據已更新",1,600,6000,120)];
+  b.activity=[act("趙雲","數據已更新",2,300,3000,50)];
+})();
 
 function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2600)}
 async function api(body){
@@ -346,6 +418,97 @@ function bars(el,rows,cls){
   const max=Math.max(1,...rows.map(r=>r.value));
   el.innerHTML=rows.length?rows.map(r=>`<div class="bar-row"><div>${esc(r.label)}</div><div class="bar-track"><div class="bar-fill ${cls||""}" style="width:${Math.max(2,r.value/max*100)}%"></div></div><div class="bar-val">${short(r.value)}</div></div>`).join(""):'<div class="empty">暫無數據</div>';
 }
+// --- ally monitoring panel ---
+const STATUS_FIELDS=[["attendance","出席"],["report","戰報"],["camp","起營"]];
+function statusTag(m){
+  return STATUS_FIELDS.filter(([k])=>m[k]).map(([k,label])=>{
+    const v=m[k],cls=v==="Y"?"good":v==="N"?"bad":v==="請假"?"warn":"grey";
+    return `<span class="tag ${cls}">${label} ${esc(v)}</span>`;
+  }).join("");
+}
+function prevSnapshot(m){
+  const h=Array.isArray(m.history)?m.history:[];
+  return h.length>=2?h[h.length-2]:null;
+}
+function memberDeltas(m){
+  const p=prevSnapshot(m);
+  if(!p)return null;
+  return {since:p.t,power:(m.power||0)-(p.power||0),merit:(m.merit||0)-(p.merit||0),contribution:(m.contribution||0)-(p.contribution||0)};
+}
+const deltaHtml=(label,v)=>`<span class="delta ${v>0?"up":v<0?"down":"flat"}">${label} ${v>0?"+":""}${fmt(v)}</span>`;
+function relTime(t){
+  if(!t)return "未有更新紀錄";
+  const diff=Date.now()-new Date(t).getTime();
+  if(diff<6e4)return "剛剛更新";
+  if(diff<36e5)return Math.floor(diff/6e4)+" 分鐘前更新";
+  if(diff<864e5)return Math.floor(diff/36e5)+" 小時前更新";
+  return Math.floor(diff/864e5)+" 日前更新";
+}
+function memberAlerts(m){
+  const alerts=[],staleLimit=Number($("staleDays").value||3);
+  if(m.attendance==="N")alerts.push({type:"absent",label:"未出席",cls:"bad",sev:3});
+  if(m.report==="N")alerts.push({type:"report",label:"未交戰報",cls:"bad",sev:3});
+  if(m.camp==="N")alerts.push({type:"camp",label:"未起營",cls:"bad",sev:3});
+  const staleDays=m.updatedAt?(Date.now()-new Date(m.updatedAt).getTime())/864e5:Infinity;
+  if(staleDays>=staleLimit)alerts.push({type:"stale",label:m.updatedAt?("已 "+Math.floor(staleDays)+" 日未更新"):"未有更新紀錄",cls:staleDays>=7?"bad":"warn",sev:staleDays>=7?3:2});
+  const d=memberDeltas(m);
+  if(d&&d.power<0)alerts.push({type:"drop",label:"勢力下跌 "+fmt(d.power),cls:"bad",sev:3});
+  if(d&&d.merit<=0&&d.contribution<=0&&(Date.now()-new Date(d.since).getTime())>=12*36e5)
+    alerts.push({type:"stagnant",label:"功勳／貢獻未增長",cls:"warn",sev:1});
+  return alerts;
+}
+function fillMemberForm(m){
+  $("f_alliance").value=m._aid;
+  for(const k of["name","group","power","merit","contribution","siege","flips","city","attendance","report","camp","note"])$("f_"+k).value=m[k]??"";
+  document.querySelector("#entry").scrollIntoView({behavior:"smooth"});
+  toast("已填入 "+m.name+" 的數據，可修改後儲存");
+}
+function renderMonitor(ms){
+  const withAlerts=ms.map(m=>({m,alerts:memberAlerts(m)})).filter(x=>x.alerts.length);
+  const count=type=>withAlerts.filter(x=>x.alerts.some(a=>a.type===type)).length;
+  const kpi=(l,v,e)=>`<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="extra">${e}</div></div>`;
+  $("monitorKpis").innerHTML=
+    kpi("需要跟進",fmt(withAlerts.length),"共 "+fmt(ms.length)+" 位盟友")+
+    kpi("未出席",fmt(count("absent")),"出席填 N")+
+    kpi("未交戰報",fmt(count("report")),"戰報填 N")+
+    kpi("未起營",fmt(count("camp")),"起營填 N")+
+    kpi("耐未更新",fmt(count("stale")),"超過 "+$("staleDays").value+" 日")+
+    kpi("勢力下跌",fmt(count("drop")),"較上次記錄");
+  const filled=k=>ms.filter(m=>m[k]).length;
+  const comparable=ms.filter(m=>prevSnapshot(m)).length;
+  $("monitorCoverage").textContent=ms.length
+    ?`監控資料覆蓋：出席已填 ${filled("attendance")}/${ms.length} · 戰報已填 ${filled("report")}/${ms.length} · 起營已填 ${filled("camp")}/${ms.length} · 有上次記錄可對比 ${comparable}/${ms.length}（未填或未有對比基準的項目不會發出警示）`
+    :"";
+  $("monitorFilter").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.f===monitorFilter));
+  const rows=withAlerts
+    .filter(x=>monitorFilter==="all"||x.alerts.some(a=>a.type===monitorFilter))
+    .sort((a,b)=>Math.max(...b.alerts.map(x=>x.sev))-Math.max(...a.alerts.map(x=>x.sev))
+      ||new Date(a.m.updatedAt||0)-new Date(b.m.updatedAt||0));
+  $("alertList").innerHTML=!ms.length
+    ?'<div class="empty">暫無成員數據<br><span class="hint">成員錄入或管理員匯入後，監控警示會在這裡自動出現。</span></div>'
+    :rows.length?rows.map(({m,alerts})=>{
+      const d=memberDeltas(m);
+      return `<div class="member alert-row" data-name="${esc(m.name)}" data-aid="${m._aid}">
+        <div style="min-width:0"><span class="mname">${esc(m.name)}</span>${selectedId==="all"?`<span class="tag">${esc(m._aname)}</span>`:""}<span class="tag">${esc(m.group||"未分團")}</span>
+        <div style="margin-top:4px">${alerts.map(a=>`<span class="tag ${a.cls}">${esc(a.label)}</span>`).join("")}</div>
+        <div class="hint" style="margin-top:4px">${relTime(m.updatedAt)}${d?` · 較上次記錄：${deltaHtml("勢力",d.power)} · ${deltaHtml("功勳",d.merit)} · ${deltaHtml("貢獻",d.contribution)}`:" · 暫無上次記錄對比"}</div></div>
+        <div class="mstats">勢力 <b>${short(m.power)}</b><br>功勳 <b>${short(m.merit)}</b></div>
+      </div>`;
+    }).join("")
+    :'<div class="empty">目前沒有符合此篩選的警示 👍</div>';
+  document.querySelectorAll(".alert-row").forEach(el=>el.onclick=()=>{
+    const m=viewMembers().find(x=>x.name===el.dataset.name&&x._aid===el.dataset.aid);
+    if(m)fillMemberForm(m);
+  });
+  const acts=viewAlliances().flatMap(a=>(a.activity||[]).map(x=>({...x,_aname:a.name})))
+    .sort((a,b)=>new Date(b.t)-new Date(a.t)).slice(0,20);
+  $("activityList").innerHTML=acts.length?acts.map(x=>{
+    const ds=[["勢力",x.powerDelta],["功勳",x.meritDelta],["貢獻",x.contributionDelta]]
+      .filter(([,v])=>v!==null&&v!==undefined&&v!==0).map(([l,v])=>deltaHtml(l,v)).join(" · ");
+    return `<div class="activity-row"><div><b>${esc(x.name)}</b>${selectedId==="all"?`<span class="tag">${esc(x._aname)}</span>`:""} ${esc(x.detail||"")}${ds?`<div class="hint">${ds}</div>`:""}</div>
+      <div class="activity-time">${new Date(x.t).toLocaleString("zh-Hant",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:false})}</div></div>`;
+  }).join(""):'<div class="empty">暫無變動紀錄<br><span class="hint">成員下次儲存或管理員匯入後，這裡會即時記錄。</span></div>';
+}
 function render(){
   const isMaster=scope==="master"||demo;
   $("adminSection").style.display="";
@@ -379,6 +542,7 @@ function render(){
     kpi("總翻地",fmt(t.flips),"平均 "+fmt(n?Math.round(t.flips/n):0))+
     kpi("最高勢力",short(Math.max(0,...ms.map(m=>m.power||0))),esc((ms.slice().sort((a,b)=>b.power-a.power)[0]||{}).name||"—"))+
     kpi("最高功勳",short(Math.max(0,...ms.map(m=>m.merit||0))),esc((ms.slice().sort((a,b)=>b.merit-a.merit)[0]||{}).name||"—"));
+  renderMonitor(ms);
   if(selectedId==="all"){
     $("compareTitle").textContent="各盟比較";
     bars($("groupBars"),alliances().map(a=>({label:`${a.name} (${(a.members||[]).length})`,value:(a.members||[]).reduce((x,m)=>x+(m[groupMetric]||0),0)})).sort((a,b)=>b.value-a.value));
@@ -406,22 +570,23 @@ function renderMembers(){
   let ms=viewMembers().filter(m=>(!q||m.name.includes(q))&&(!g||(m.group||"未分團")===g));
   ms.sort((a,b)=>sort==="updatedAt"?new Date(b.updatedAt||0)-new Date(a.updatedAt||0):(b[sort]||0)-(a[sort]||0));
   const admin=true;
-  $("memberList").innerHTML=ms.length?ms.map((m,i)=>`
+  $("memberList").innerHTML=ms.length?ms.map((m,i)=>{
+    const d=memberDeltas(m);
+    return `
     <div class="member" data-name="${esc(m.name)}" data-aid="${m._aid}">
       <div style="display:flex;gap:6px;min-width:0"><span class="rank">${i+1}</span>
-        <div><span class="mname">${esc(m.name)}</span>${selectedId==="all"?`<span class="tag">${esc(m._aname)}</span>`:""}<span class="tag">${esc(m.group||"未分團")}</span>${m.city?`<span class="tag">主城 ${m.city}</span>`:""}
-        <div class="hint">貢獻 ${fmt(m.contribution)} · 攻城 ${short(m.siege)} · 翻地 ${fmt(m.flips)}${m.note?" · "+esc(m.note):""}</div></div>
+        <div><span class="mname">${esc(m.name)}</span>${selectedId==="all"?`<span class="tag">${esc(m._aname)}</span>`:""}<span class="tag">${esc(m.group||"未分團")}</span>${m.city?`<span class="tag">主城 ${m.city}</span>`:""}${statusTag(m)}
+        <div class="hint">貢獻 ${fmt(m.contribution)} · 攻城 ${short(m.siege)} · 翻地 ${fmt(m.flips)}${m.note?" · "+esc(m.note):""}</div>
+        <div class="hint">${relTime(m.updatedAt)}${d?` · 較上次：${deltaHtml("勢力",d.power)} · ${deltaHtml("功勳",d.merit)} · ${deltaHtml("貢獻",d.contribution)}`:""}</div></div>
       </div>
       <div class="mstats">勢力 <b>${short(m.power)}</b><br>功勳 <b>${short(m.merit)}</b>
       ${admin?`<br><button class="danger small delBtn" data-name="${esc(m.name)}" data-aid="${m._aid}">刪除</button>`:""}</div>
-    </div>`).join("")
+    </div>`}).join("")
     :'<div class="empty">暫無成員數據<br><span class="hint">到下方「錄入」填寫第一筆，或由管理員批量匯入。</span></div>';
-  document.querySelectorAll(".member").forEach(el=>el.onclick=e=>{
+  document.querySelectorAll("#memberList .member").forEach(el=>el.onclick=e=>{
     if(e.target.classList.contains("delBtn"))return;
-    const m=viewMembers().find(x=>x.name===el.dataset.name&&x._aid===el.dataset.aid);if(!m)return;
-    $("f_alliance").value=m._aid;
-    for(const k of["name","group","power","merit","contribution","siege","flips","city","note"])$("f_"+k).value=m[k]??"";
-    document.querySelector("#entry").scrollIntoView({behavior:"smooth"});toast("已填入 "+m.name+" 的數據，可修改後儲存");
+    const m=viewMembers().find(x=>x.name===el.dataset.name&&x._aid===el.dataset.aid);
+    if(m)fillMemberForm(m);
   });
   document.querySelectorAll(".delBtn").forEach(b=>b.onclick=async()=>{
     if(!confirm("確定刪除 "+b.dataset.name+"？"))return;
@@ -451,12 +616,14 @@ function drawTrend(){
 }
 function seg(id,fn){$(id).querySelectorAll("button").forEach(b=>b.onclick=()=>{$(id).querySelectorAll("button").forEach(x=>x.classList.remove("on"));b.classList.add("on");fn(b.dataset.m);render()})}
 seg("groupMetric",m=>groupMetric=m);seg("rankMetric",m=>rankMetric=m);
+$("monitorFilter").querySelectorAll("button").forEach(b=>b.onclick=()=>{monitorFilter=b.dataset.f;render()});
+$("staleDays").onchange=()=>render();
 for(const id of["search","groupFilter","sortBy"])$(id).oninput=renderMembers;
 $("adminPw").oninput=renderMembers;
-$("clearForm").onclick=()=>{for(const k of["name","group","power","merit","contribution","siege","flips","city","note"])$("f_"+k).value=""};
+$("clearForm").onclick=()=>{for(const k of["name","group","power","merit","contribution","siege","flips","city","attendance","report","camp","note"])$("f_"+k).value=""};
 $("saveBtn").onclick=async()=>{
   if(demo)return toast("示範模式不能儲存，請先按「預覽示範數據」退出");
-  const member={};for(const k of["name","group","power","merit","contribution","siege","flips","city","note"])member[k]=$("f_"+k).value;
+  const member={};for(const k of["name","group","power","merit","contribution","siege","flips","city","attendance","report","camp","note"])member[k]=$("f_"+k).value;
   if(!member.name.trim())return toast("請填寫玩家名稱");
   $("saveBtn").disabled=true;
   try{DATA=await api({action:"upsert",allianceId:$("f_alliance").value,member});render();toast("已儲存，全盟即時同步");document.querySelector("#overview").scrollIntoView({behavior:"smooth"})}
@@ -467,8 +634,8 @@ function parseImport(){
   const rows=$("importText").value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean)
     .map(l=>l.split(/\t|,/).map(s=>s.trim().replace(/^"|"$/g,"")));
   if(!rows.length)return[];
-  const aliases={name:["名稱","玩家名稱","玩家","名字","成員"],group:["團","所屬團","分組","團別","隊伍"],power:["勢力值","勢力"],merit:["功勳","武勳"],contribution:["貢獻","同盟貢獻"],siege:["攻城值","攻城"],flips:["翻地數","翻地"],city:["主城等級","主城"]};
-  let idx={name:0,group:1,power:2,merit:3,contribution:4,siege:5,flips:6,city:7},start=0;
+  const aliases={name:["名稱","玩家名稱","玩家","名字","成員"],group:["團","所屬團","分組","團別","隊伍"],power:["勢力值","勢力"],merit:["功勳","武勳"],contribution:["貢獻","同盟貢獻"],siege:["攻城值","攻城"],flips:["翻地數","翻地"],city:["主城等級","主城"],attendance:["是否參與","參與","出席","是否出席"],report:["是否發送戰報","發送戰報","戰報","是否交戰報","繳交戰報"],camp:["是否起營","起營"]};
+  let idx={name:0,group:1,power:2,merit:3,contribution:4,siege:5,flips:6,city:7,attendance:8,report:9,camp:10},start=0;
   const head=rows[0];
   if(head.some(h=>Object.values(aliases).flat().includes(h))){
     start=1;
@@ -476,7 +643,7 @@ function parseImport(){
   }
   const get=(c,k)=>idx[k]>=0?c[idx[k]]:"";
   return rows.slice(start).filter(c=>get(c,"name"))
-    .map(c=>({name:get(c,"name"),group:get(c,"group")||"未分團",power:parseNum(get(c,"power")),merit:parseNum(get(c,"merit")),contribution:parseNum(get(c,"contribution")),siege:parseNum(get(c,"siege")),flips:parseNum(get(c,"flips")),city:parseNum(get(c,"city"))}));
+    .map(c=>({name:get(c,"name"),group:get(c,"group")||"未分團",power:parseNum(get(c,"power")),merit:parseNum(get(c,"merit")),contribution:parseNum(get(c,"contribution")),siege:parseNum(get(c,"siege")),flips:parseNum(get(c,"flips")),city:parseNum(get(c,"city")),attendance:get(c,"attendance"),report:get(c,"report"),camp:get(c,"camp")}));
 }
 async function handleImportFile(file){
   if(!file)return;
@@ -511,8 +678,8 @@ async function doImport(mode){
 $("importMerge").onclick=()=>doImport("merge");
 $("importReplace").onclick=()=>doImport("replace");
 $("exportCsv").onclick=()=>{
-  const rows=[["同盟","名稱","團","勢力值","功勳","貢獻","攻城值","翻地","主城等級","備註","最後更新"],
-    ...viewMembers().map(m=>[m._aname,m.name,m.group,m.power,m.merit,m.contribution,m.siege,m.flips,m.city,m.note,m.updatedAt])];
+  const rows=[["同盟","名稱","團","勢力值","功勳","貢獻","攻城值","翻地","主城等級","是否參與","是否發送戰報","是否起營","較上次勢力變化","較上次功勳變化","較上次貢獻變化","備註","最後更新"],
+    ...viewMembers().map(m=>{const d=memberDeltas(m);return[m._aname,m.name,m.group,m.power,m.merit,m.contribution,m.siege,m.flips,m.city,m.attendance||"",m.report||"",m.camp||"",d?d.power:"",d?d.merit:"",d?d.contribution:"",m.note,m.updatedAt]})];
   const blob=new Blob(["\ufeff"+rows.map(r=>r.map(x=>`"${String(x??"").replace(/"/g,'""')}"`).join(",")).join("\n")],{type:"text/csv"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="sanzhan-stats.csv";a.click();
 };
